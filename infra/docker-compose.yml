@@ -36,8 +36,11 @@ services:
     networks: [internal, egress]
     restart: unless-stopped
   web:
-    build: { context: .., dockerfile: infra/web.Dockerfile }
-    ports: ["8080:8080"]
+    build:
+      context: ..
+      dockerfile: infra/web.Dockerfile
+      args: { VITE_BASE_PATH: "${VITE_BASE_PATH:-/}" }
+    ports: ["${WEB_BIND:-8080}:8080"]  # WEB_BIND=0.0.0.0:31862 to publish on another address/port
     depends_on: [api]
     networks: [internal, public]
     restart: unless-stopped

@@ -1,3 +1,5 @@
+import "./lib/basePath"; // first: patches URL handling when served under a path prefix
+import { BASE } from "./lib/basePath";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
@@ -23,7 +25,7 @@ const qc = new QueryClient({
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={qc}>
-      <BrowserRouter>
+      <BrowserRouter basename={BASE || undefined}>
         <SessionProvider>
           <CoachProvider>
             <App />

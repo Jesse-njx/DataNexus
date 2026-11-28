@@ -1,5 +1,7 @@
 # DataNexus — From Data Chaos to Trade Intelligence
 
+**Live demo:** https://csclub.uwaterloo.ca/~j49ni/datanexus/ (pick a sample role: Owner, Analyst, Reviewer or Viewer; no password).
+
 K-Dub Track 2, "Your Data, Working for You". DataNexus takes a small manufacturer's website page, PDF spec sheets and spreadsheets and turns them into structured product records. Every value links back to the page, row or HTML element it came from. A reviewer then resolves conflicts, with a written reason, before anything is exported.
 
 It is **not** a customs or compliance product. Readiness measures how complete the data is against an illustrative demo ruleset. Tariff codes are demo-schema candidates (`DEMO-CAND-*`), never real HS classifications, and nothing is ever submitted anywhere.
@@ -235,3 +237,9 @@ All runtime dependencies are open source:
 - Fonts: Inter, Space Grotesk and IBM Plex Mono via @fontsource (SIL OFL 1.1).
 
 Asset provenance is in docs/assets.md.
+
+## Serving under a path prefix
+
+The live demo runs behind a reverse proxy at a path prefix (`/~user/app/`). Build the web app with
+`VITE_BASE_PATH=/~user/app/` and serve it with `vite preview`: assets, routes and API calls then carry the prefix
+(`apps/web/src/lib/basePath.ts`). With the default `/` nothing changes.

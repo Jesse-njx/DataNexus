@@ -4,6 +4,9 @@ RUN corepack enable
 COPY apps/web/package.json apps/web/pnpm-lock.yaml apps/web/pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY apps/web/ ./
+# Path prefix the site is served under, e.g. /~user/app/ (default: the root). The reverse proxy strips it.
+ARG VITE_BASE_PATH=/
+ENV VITE_BASE_PATH=$VITE_BASE_PATH
 RUN pnpm exec vite build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine
