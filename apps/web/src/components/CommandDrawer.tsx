@@ -30,10 +30,12 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
   const nav = useNavigate();
   const qc = useQueryClient();
   const { can, me } = useSession();
-  const capsQ = useQuery({ queryKey: ["capabilities"], queryFn: () => api<any>("/api/v1/capabilities"), enabled: open, staleTime: 60_000 });
+  const capsQ = useQuery({ queryKey: ["capabilities"], queryFn: () => api<any>("/api/v1/capabilities"), enabled: open, staleTime: 15_000, refetchInterval: open ? 20_000 : false });
   const wsQ = useQuery({ queryKey: ["ws-settings"], queryFn: () => api<any>("/api/v1/workspace/settings"), enabled: open });
   const settings = wsQ.data?.settings ?? me?.workspace.settings ?? {};
   const aiLive = !!capsQ.data?.ai?.live;
+  // The server probes the model endpoint itself; while it does not answer, commands go straight to rules.
+  const modelPaused = capsQ.data?.ai?.endpoint_probe?.ok === false;
   const allowed = !!settings.allow_external_model;
   const settingsM = useMutation({
     mutationFn: (v: boolean) => api("/api/v1/workspace/settings", { method: "PUT", json: { language: settings.language ?? "en", allow_external_model: v } }),
@@ -118,7 +120,9 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
         <div className="space-y-2 border-b border-line px-4 py-3 text-xs" data-testid="command-engine">
           <div className="flex items-center gap-2">
             <span className="eyebrow">Engine now</span>
-            {capsQ.isLoading || wsQ.isLoading ? <span className="text-ink-faint">checking…</span> : aiLive && allowed ? (
+            {capsQ.isLoading || wsQ.isLoading ? <span className="text-ink-faint">checking…</span> : aiLive && allowed && modelPaused ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber/50 bg-amber/10 px-2 py-0.5 font-medium text-amber" data-testid="command-engine-paused"><Cpu className="h-3.5 w-3.5" /> Rule-based for now: the external model is not answering</span>
+            ) : aiLive && allowed ? (
               <span className="inline-flex items-center gap-1 rounded-full border border-violet/50 bg-violet/15 px-2 py-0.5 font-medium text-violet-soft"><Bot className="h-3.5 w-3.5" /> External model ({capsQ.data?.ai?.model ?? "configured"}), rules as fallback</span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full border border-amber/50 bg-amber/10 px-2 py-0.5 font-medium text-amber"><Cpu className="h-3.5 w-3.5" /> Rule-based (no AI)</span>
