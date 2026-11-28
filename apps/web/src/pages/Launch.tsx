@@ -1,16 +1,18 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowRight, FileText, GitMerge, ShieldCheck, Table2 } from "lucide-react";
+import { ArrowRight, FileText, GitMerge, PlayCircle, ShieldCheck, Table2 } from "lucide-react";
 import { ExplodedValve, type ValvePhase } from "../components/ExplodedValve";
 import { BrandMark } from "../components/Shell";
 import { ErrorBox } from "../components/ui";
 import { ROLE_INFO, useSession } from "../lib/session";
+import { useCoach } from "../lib/coach";
 import type { Role } from "../lib/types";
 
 const SEEN_KEY = "dn-intro-seen";
 
 export default function Launch() {
   const { me, login } = useSession();
+  const coach = useCoach();
   const nav = useNavigate();
   const [params] = useSearchParams();
   const [seen] = useState(() => {
@@ -47,7 +49,7 @@ export default function Launch() {
     setBusy(role);
     try {
       await login(role);
-      go(params.get("next") || "/ingest");
+      go(params.get("next") || "/home");
     } catch (e) {
       setErr(e);
     } finally {
@@ -91,16 +93,22 @@ export default function Launch() {
           </ol>
 
           <div className="mt-8">
+            <div className="mb-5 flex max-w-xl flex-wrap items-center gap-3">
+              <button className="btn-primary !px-5 !py-2.5 text-[15px]" onClick={() => coach.start()} disabled={!!coach.busy} data-testid="start-live-demo">
+                <PlayCircle className="h-4 w-4" /> {coach.busy ? coach.busy : "Start live demo"}
+              </button>
+              <span className="text-xs text-ink-faint">A coach walks you through the real path, about 2 minutes. It signs you in as Analyst.</span>
+            </div>
             {me ? (
               <div className="flex flex-wrap gap-3">
-                <button className="btn-primary !px-5 !py-2.5 text-[15px]" onClick={() => go("/ingest")}>
-                  Explore workspace <ArrowRight className="h-4 w-4" />
+                <button className="btn-ghost !px-5 !py-2.5 text-[15px]" onClick={() => go("/home")}>
+                  Open operator console <ArrowRight className="h-4 w-4" />
                 </button>
                 <span className="self-center text-sm text-ink-faint">Signed in as {me.user.display_name}</span>
               </div>
             ) : (
               <div>
-                <div className="eyebrow mb-2">One-click sign-in · sample roles in a synthetic demo workspace</div>
+                <div className="eyebrow mb-2">Or sign in yourself · sample roles in a synthetic demo workspace</div>
                 <div className="grid max-w-xl grid-cols-2 gap-2">
                   {(Object.keys(ROLE_INFO) as Role[]).map((r) => (
                     <button key={r} onClick={() => signIn(r)} disabled={!!busy}

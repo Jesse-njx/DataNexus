@@ -11,17 +11,17 @@ Requirements: Python 3.11+, Node 20+ (with pnpm or npm).
 ```bash
 cd DataNexus
 cp .env.example .env        # optional; without it AI runs in a labelled rule-based fallback
-./scripts/dev.sh
+./scripts/demo.sh
 ```
 
-`dev.sh` handles everything else:
+`demo.sh` checks that ports 8102 and 5174 are free, prints the URL, then runs `scripts/dev.sh`, which handles everything else (safe to run again):
 - creates `services/api/.venv` and installs the pinned requirements
 - generates the synthetic fixtures if they are missing
 - runs `alembic upgrade head` and the idempotent seed
 - installs the web dependencies if they are missing
 - starts the API on 127.0.0.1:8102 and the web app on port 5174
 
-Open http://localhost:5174 and click **Owner** or **Analyst**. Press Ctrl-C to stop both processes.
+Open http://localhost:5174 and click **Start live demo** (guided, about 2 minutes), or sign in with a sample role. Press Ctrl-C to stop both processes.
 
 - Web: http://localhost:5174 (Vite proxies `/api`, `/healthz` and `/readyz` to the API)
 - API docs (dev only): http://127.0.0.1:8102/api/docs
@@ -48,6 +48,16 @@ To start the demo from an empty workspace, open the user menu (top right) and ch
 ```
 
 There are more details in docs/architecture.md and the security design is in docs/threat-model.md.
+
+## What a judge sees first
+
+- **Start live demo** (landing page and home): a small coach panel says what to click next and what just happened. It advances only on real events: an API call that succeeded, the pipeline job's terminal event, the server session's role, or the route. It can be minimised, closed and restarted. If the workspace already has data it offers a reset (which signs in as Owner, resets, then signs back in as Analyst). When the review step needs the Reviewer role it offers a one-click real sign-in as Reviewer and stays on the same field; the API still refuses review actions for an Analyst.
+- **Operator console** (`/home`): greeting, four KPI cards (each states how it is computed), a 3D product graph, a "from files to reviewed fields" chart, readiness per product, a needs-attention list (every row opens the product field), the latest run's work summary, the permissions of your role, and recent audit-log activity. All numbers come from `GET /api/v1/dashboard`.
+- **Work summary** after a run (`GET /api/v1/pipelines/{id}/summary`): documents parsed, fields extracted with evidence, in conflict, missing, reviewed by a person, and pipeline time from the job's own timestamps. No hours or money saved are estimated.
+- **Document scanner** (Ingest → Scan with camera): phone camera via `<input capture>`, or the device camera via `getUserMedia`. The photo is resized in the browser, goes through the normal upload validation and the real pipeline OCR stage, then the recognised lines are drawn on the photo with the lines that produced fields and the lines dropped for low confidence (`GET /api/v1/documents/{id}/ocr`).
+- **Readiness report** (`/products/{id}/report`, product page → Readiness report): one printable page per product with value, source quote, page/row, review status, reviewer and reason, rules passed out of rules that apply, what is missing and the latest export hash. **Download HTML** returns a self-contained file (`GET /api/v1/products/{id}/report.html`).
+- **3D graph** (home, and Graph → 3D overview): products, fields and documents in a deterministic 3D force layout, perspective-projected to SVG (no WebGL, no new dependency). Evidence links are blue, conflicts red dashed with red rings. Clicking a product or field opens its review page; a document opens the stored file. The 2D graph stays the review interface.
+- **Command drawer**: shows which engine is active and labels every answer "Answered by: rule engine (no AI)" or the model the provider reported. It states which commands run immediately (read-only navigation), which need your click (exports open a preview only) and which are never available (reviews, mark ready, settings). When external model access is off, an Owner can turn it on from the drawer.
 
 ## The demo, in one paragraph
 
@@ -117,6 +127,7 @@ Every query is scoped to the session's workspace. There is a second, separate se
 | Graph | `GET /graph` (overview), `GET /products/{id}/graph?expand=all` |
 | Exports | `POST /exports/preview`, `POST /exports`, `GET /exports`, `GET /exports/{id}`, `GET /exports/{id}/download` |
 | System | `/healthz`, `/readyz` (no prefix), `GET /capabilities`, `GET/PUT /workspace/settings`, `POST /demo/load`, `POST /demo/reset`, `GET /audit`, `GET /summary`, `POST /ai/command` |
+| Insights (read-only) | `GET /dashboard`, `GET /pipelines/{id}/summary`, `GET /products/{id}/report`, `GET /products/{id}/report.html`, `GET /graph/full`, `GET /documents/{id}/ocr` |
 
 - Errors are RFC 9457 Problem Details (`application/problem+json`) and include `request_id`.
 - `POST /pipelines`, `POST /sources/web` and `POST /exports` honour an `Idempotency-Key` header: a replay returns the same job. Uploads are deduplicated by SHA-256 instead.
@@ -140,9 +151,10 @@ The only real external reference is a link to the CBSA Customs Tariff page.
 Ingestion and parsing:
 - Upload with magic-byte checks, size/zip-bomb/macro/encrypted-PDF rejection, EXIF stripping and SHA-256 dedupe.
 - Sandboxed parsing of PDF, CSV, XLSX, DOCX, HTML and images.
+- Camera photos have their EXIF orientation applied before metadata is stripped.
 - **Local OCR** with `rapidocr-onnxruntime` 1.4.4, running in the same sandboxed worker with no external service. It covers images and PDF pages without a text layer.
   - Each OCR line becomes a chunk with its page and bounding box. `Label: value` lines become candidates (method `rule:ocr-key-value@1`) whose evidence highlights the line on the scan.
-  - Lines below 0.6 confidence are dropped.
+  - Lines below 0.6 confidence are dropped. They are kept in the OCR job event (not as evidence) so the scanner can show them as dropped.
   - OCR often drops spaces ("Netweight"). Label matching tolerates this, but values are kept exactly as read.
 
 Extraction and review:
@@ -178,7 +190,8 @@ Platform:
 - **Jobs run in-process.** A bounded executor, not Redis. A job that is running when the API restarts is marked failed on startup and can be retried.
 - **SQLite** is the tested database. Postgres is configurable but not verified.
 - **Docker Compose** files exist in `infra/` but were **not built or run** during this build.
-- **No 3D graph.** The 2D graph is the review interface. The hero is an original SVG illustration, not CAD.
+- **3D graph is SVG, not WebGL.** It is a 3D force layout with perspective projection; fine for the demo's ~50 nodes, not tuned for thousands. The 2D graph is the review interface. The hero is an original SVG illustration, not CAD.
+- **Scanner.** Tested with synthetic printed labels and the bundled scan, not with real-world phone photos in poor light. Fields are extracted only from "Label: value" lines when a SKU is visible.
 - **Ruleset `demo-ca-export@1.0.0` is illustrative.** It is not CBSA or CUSMA logic. Tariff codes are `DEMO-CAND-*` placeholders.
 - **Voice input is browser-only and unverified.** The command drawer offers a mic button only where the browser exposes `SpeechRecognition`, and shows a consent notice first, because the browser vendor may process the audio. It was not exercised in the automated tests. Text input always works.
 - **Multi-page web crawling is not implemented.** Web import fetches one page.

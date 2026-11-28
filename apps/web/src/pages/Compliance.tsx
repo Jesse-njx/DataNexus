@@ -4,6 +4,7 @@ import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Download, ExternalLink, FileJson, FileSpreadsheet, FileArchive, Sparkles } from "lucide-react";
 import { api, ApiError, fmtBytes, fmtTime, idemKey } from "../lib/api";
 import { useSession } from "../lib/session";
+import { coachEmit } from "../lib/coach";
 import type { DocumentRow, ProductDetail, ProductSummary } from "../lib/types";
 import { Empty, ErrorBox, ReadinessBar, Spinner, Stat, StatusPill } from "../components/ui";
 
@@ -63,7 +64,9 @@ export default function Compliance() {
         e = await api<any>(`/api/v1/exports/${r.export_id}`);
       }
       setExp(e);
+      if (e.status === "succeeded") coachEmit("export-ready", { sha: e.sha256, filename: e.filename });
       qc.invalidateQueries({ queryKey: ["exports"] });
+      qc.invalidateQueries({ queryKey: ["dashboard"] });
     } catch (e) {
       setErr(e);
     } finally {

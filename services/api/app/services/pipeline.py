@@ -186,7 +186,12 @@ def run_pipeline(job_id: uuid.UUID) -> dict:
                     s["records"] += len(out["chunks"])
                     E("ocr", "item", prog, f"{d.filename}: {len(out['chunks'])} OCR line(s) in {round((time.perf_counter() - t0) * 1000)} ms",
                       {"document_id": str(d.id), "lines": len(out["chunks"]), "cached": False, "engine": OCR_ENGINE,
-                       "sample": [{"text": c["text"], "confidence": c.get("confidence"), "bbox": c.get("bbox")} for c in out["chunks"][:3]]})
+                       "sample": [{"text": c["text"], "confidence": c.get("confidence"), "bbox": c.get("bbox")} for c in out["chunks"][:3]],
+                       # persisted so the scanner view can show every recognised line, including the ones that were dropped
+                       "pages": out.get("pages"),
+                       "lines": [{"selector": c["selector"], "page": c.get("page"), "text": c["text"], "confidence": c.get("confidence"),
+                                  "bbox": c.get("bbox")} for c in out["chunks"][:300]],
+                       "dropped": out.get("dropped", [])})
                 s["status"] = "partial" if s["errors"] else "succeeded"
                 E("ocr", s["status"], 0.34, f"{s['records']} OCR line(s), {s['errors']} error(s)", {"records": s["records"], "errors": s["errors"]})
         check_cancel(job_id)

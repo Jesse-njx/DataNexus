@@ -12,7 +12,8 @@ test("core demo path", async ({ page }) => {
 
   await page.goto("/");
   await page.getByTestId("login-owner").click();
-  await page.waitForURL("**/ingest");
+  await page.waitForURL("**/home");
+  await page.goto("/ingest");
   // start from an empty demo workspace (owner-only API, same as the UI menu action)
   const reset = await page.request.post("/api/v1/demo/reset", { headers: { "X-Requested-With": "DataNexus" } });
   expect(reset.ok()).toBeTruthy();
@@ -88,6 +89,98 @@ test("core demo path", async ({ page }) => {
   const drawer = page.getByRole("dialog", { name: "Command drawer" });
   await expect(drawer.getByText(/^Unresolved: .*V-200 mass \(conflict\)/)).toBeVisible({ timeout: 20_000 });
   await expect(drawer.getByTestId("command-note")).toBeVisible();
+
+  expect(consoleErrors.filter((e) => !e.includes("favicon"))).toEqual([]);
+});
+
+/**
+ * Guided "Start live demo" mode: the coach advances only on real events (API success, job finished, session role,
+ * route) and drives the real app. Runs after the core test, so it also covers the "reset first" branch.
+ */
+test("guided live demo", async ({ page }) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (m) => m.type() === "error" && consoleErrors.push(m.text()));
+
+  await page.goto("/");
+  await page.getByTestId("start-live-demo").click();
+  await page.waitForURL("**/home");
+  const coach = page.getByTestId("coach");
+  const title = coach.getByTestId("coach-title");
+  await expect(coach).toBeVisible();
+  await expect(title).toHaveText(/Start from a clean workspace|Load the sample manufacturer/, { timeout: 15_000 });
+  if ((await title.textContent())?.includes("clean")) {
+    await page.getByTestId("coach-reset").click();
+  }
+  await expect(title).toHaveText("Load the sample manufacturer", { timeout: 20_000 });
+  await expect(page.getByTestId("kpi-products")).toContainText("0");
+  consoleErrors.length = 0; // the reset removes files an open page may still be fetching
+
+  await coach.getByRole("button", { name: "Open Ingest" }).click();
+  await page.waitForURL("**/ingest");
+  await expect(page.locator('[data-testid="load-demo"][data-coach-target]')).toBeVisible();
+  await page.getByTestId("load-demo").click();
+  await page.waitForURL("**/pipeline/**");
+  await expect(title).toHaveText("Pipeline finished", { timeout: 60_000 });
+  await expect(coach).toContainText("in conflict");
+  await expect(page.getByTestId("work-summary")).toBeVisible();
+  await expect(page.getByTestId("ws-conflict")).toContainText("2");
+  await expect(page.getByTestId("ws-missing")).toContainText("1");
+  await expect(page.getByTestId("ws-docs")).toContainText("7/7");
+
+  await page.getByTestId("to-graph").click();
+  await expect(title).toHaveText("Find the contradiction");
+  await page.getByTestId("review-materials").click();
+  await page.waitForURL(/\/products\/.+field=materials/);
+  const productUrl = page.url();
+  await expect(title).toHaveText("Two sources, two answers");
+  const pdfCand = page.getByTestId("candidate").filter({ hasText: "northbridge-spec-sheet.pdf" });
+  await pdfCand.getByRole("button", { name: /Show source/ }).click();
+  await expect(page.getByTestId("pdf-highlight")).toBeVisible({ timeout: 15_000 });
+
+  // Analyst cannot review: the coach offers a real sign-in as Reviewer and stays on the same field
+  await expect(title).toHaveText("Sign in as Reviewer to confirm");
+  await expect(page.getByTestId("needs-reviewer")).toBeVisible();
+  await page.getByTestId("coach-reviewer").click();
+  await expect(title).toHaveText("Decide, and say why", { timeout: 15_000 });
+  await expect(page.getByRole("button", { name: /Rosa/ })).toBeVisible();
+  expect(page.url()).toBe(productUrl);
+
+  await pdfCand.getByLabel("Use this value").check();
+  await page.getByLabel(/Reason/).fill("PDF data sheet is the controlled document; CSV export is outdated");
+  await page.getByTestId("confirm-review").click();
+  await expect(title).toHaveText("Saved, with an audit trail");
+  await expect(coach).toContainText("Revision v2");
+  await expect(coach).toContainText(/moved from \d+\/\d+ to \d+\/\d+/);
+
+  await coach.getByRole("button", { name: "Open readiness report" }).click();
+  await page.waitForURL(/\/report$/);
+  await expect(title).toHaveText("Hand it to someone");
+  await expect(page.getByTestId("report-field-materials")).toContainText("Reviewed");
+  await expect(page.getByTestId("report-field-materials")).toContainText("Rosa");
+  await expect(page.getByTestId("report-field-materials")).toContainText("stainless steel 316");
+  await expect(page.getByTestId("report-field-country_of_origin")).toContainText("more source documents agree");
+  await expect(page.getByTestId("report-rules")).toHaveText(/^\d+\/\d+$/);
+  const reportDl = page.waitForEvent("download");
+  await page.getByTestId("report-download").click();
+  const html = readFileSync((await (await reportDl).path())!, "utf-8");
+  expect(html).toContain("Readiness report");
+  expect(html).toContain("PDF data sheet is the controlled document");
+
+  await coach.getByRole("button", { name: "Open Readiness & export" }).click();
+  await page.waitForURL("**/compliance");
+  await page.getByTestId("export-preview").click();
+  await page.getByTestId("export-generate").click();
+  await expect(title).toHaveText("Demo complete", { timeout: 20_000 });
+  await expect(coach).toContainText("SHA-256");
+
+  await coach.getByRole("button", { name: "Back to home" }).click();
+  await page.waitForURL("**/home");
+  await expect(page.getByTestId("kpi-attention")).toContainText("1 conflict");
+  await expect(page.getByTestId("attention-list")).toContainText("V-200");
+  await expect(page.getByTestId("graph-3d")).toBeVisible();
+  // dismiss: the coach closes and stays closed
+  await coach.getByRole("button", { name: "Close live demo" }).click();
+  await expect(coach).toHaveCount(0);
 
   expect(consoleErrors.filter((e) => !e.includes("favicon"))).toEqual([]);
 });

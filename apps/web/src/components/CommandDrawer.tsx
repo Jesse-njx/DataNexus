@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Mic, Send, X } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Bot, Cpu, Mic, Send, X } from "lucide-react";
 import { api } from "../lib/api";
+import { useSession } from "../lib/session";
 
 interface CmdResult {
   text: string;
@@ -26,6 +28,20 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
   const [elapsed, setElapsed] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const nav = useNavigate();
+  const qc = useQueryClient();
+  const { can, me } = useSession();
+  const capsQ = useQuery({ queryKey: ["capabilities"], queryFn: () => api<any>("/api/v1/capabilities"), enabled: open, staleTime: 60_000 });
+  const wsQ = useQuery({ queryKey: ["ws-settings"], queryFn: () => api<any>("/api/v1/workspace/settings"), enabled: open });
+  const settings = wsQ.data?.settings ?? me?.workspace.settings ?? {};
+  const aiLive = !!capsQ.data?.ai?.live;
+  const allowed = !!settings.allow_external_model;
+  const settingsM = useMutation({
+    mutationFn: (v: boolean) => api("/api/v1/workspace/settings", { method: "PUT", json: { language: settings.language ?? "en", allow_external_model: v } }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["ws-settings"] });
+      qc.invalidateQueries({ queryKey: ["me"] });
+    },
+  });
   const SR: any = typeof window !== "undefined" ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition : null;
 
   useEffect(() => {
@@ -99,6 +115,38 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
           </div>
           <button onClick={onClose} className="rounded p-1 text-ink-dim hover:text-ink" aria-label="Close command drawer"><X className="h-4 w-4" /></button>
         </div>
+        <div className="space-y-2 border-b border-line px-4 py-3 text-xs" data-testid="command-engine">
+          <div className="flex items-center gap-2">
+            <span className="eyebrow">Engine now</span>
+            {capsQ.isLoading || wsQ.isLoading ? <span className="text-ink-faint">checking…</span> : aiLive && allowed ? (
+              <span className="inline-flex items-center gap-1 rounded-full border border-violet/50 bg-violet/15 px-2 py-0.5 font-medium text-violet-soft"><Bot className="h-3.5 w-3.5" /> External model ({capsQ.data?.ai?.model ?? "configured"}), rules as fallback</span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber/50 bg-amber/10 px-2 py-0.5 font-medium text-amber"><Cpu className="h-3.5 w-3.5" /> Rule-based (no AI)</span>
+            )}
+          </div>
+          {!capsQ.isLoading && !aiLive && <p className="text-ink-faint">AI is not configured on this server, so every command is answered by rules.</p>}
+          {aiLive && !allowed && (
+            <div className="rounded-lg border border-line bg-obsidian/60 p-2">
+              <div className="text-ink-dim">External model access is <b className="text-ink">off</b> for this workspace, so answers come from rules. When on, short excerpts and a product summary are sent to the configured model.</div>
+              {can("settings") ? (
+                <button className="btn-ghost mt-1.5 !py-1 text-xs" disabled={settingsM.isPending} onClick={() => settingsM.mutate(true)} data-testid="command-allow-llm">
+                  {settingsM.isPending ? "Saving…" : "Allow external model (Owner setting)"}
+                </button>
+              ) : <div className="mt-1 text-ink-faint">Only an Owner can turn it on (Ingest page → Ingestion settings).</div>}
+            </div>
+          )}
+          {aiLive && allowed && can("settings") && (
+            <button className="text-[11px] text-ink-faint underline-offset-2 hover:underline" disabled={settingsM.isPending} onClick={() => settingsM.mutate(false)}>Turn external model off</button>
+          )}
+          <details className="rounded-lg border border-line bg-obsidian/40 px-2 py-1.5" open>
+            <summary className="cursor-pointer text-ink-dim">What runs immediately and what needs you</summary>
+            <ul className="mt-1.5 space-y-1 text-[11.5px]" data-testid="command-boundary">
+              <li><span className="mono mr-1 rounded bg-mint/15 px-1 text-mint">runs now</span>Open a product, compare evidence, list unresolved fields, go to a page. Read-only.</li>
+              <li><span className="mono mr-1 rounded bg-amber/15 px-1 text-amber">needs your click</span>Exports: the command only opens a preview; nothing is generated until you press Confirm.</li>
+              <li><span className="mono mr-1 rounded bg-danger/15 px-1 text-danger">never</span>Reviewing values, marking ready, changing settings. Those need a person in the app.</li>
+            </ul>
+          </details>
+        </div>
         <form className="flex gap-2 p-4" onSubmit={(e) => { e.preventDefault(); send(msg); }}>
           <input ref={inputRef} className="input" value={msg} onChange={(e) => setMsg(e.target.value)} placeholder="e.g. Open SKU P-100" aria-label="Command" maxLength={500} />
           {SR && (
@@ -138,17 +186,25 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
               {e.err && <div className="mt-1 text-sm text-danger">{e.err}</div>}
               {e.r && (
                 <>
-                  <div className="mt-1 text-sm">{e.r.text}</div>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className="mono rounded bg-steel px-1.5 py-0.5 text-ink-faint" data-testid="command-mode">
-                      {e.r.mode === "llm"
-                        ? `${e.r.provider === "fallback" ? "Fallback model" : "Primary model"} · reported ${e.r.model ?? "unknown"} · ${e.r.tool ?? "text reply"}`
-                        : "Rule-based (no AI)"}
-                    </span>
-                    {e.r.actions.map((a) => (
-                      <button key={a.route} className="btn-ghost !py-1 text-xs" onClick={() => nav(a.route)}>{a.label}</button>
-                    ))}
+                  <div className={`mt-2 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium ${e.r.mode === "llm" ? "border-violet/50 bg-violet/15 text-violet-soft" : "border-amber/50 bg-amber/10 text-amber"}`} data-testid="command-mode">
+                    {e.r.mode === "llm" ? <Bot className="h-3.5 w-3.5" /> : <Cpu className="h-3.5 w-3.5" />}
+                    Answered by: {e.r.mode === "llm"
+                      ? `${e.r.provider === "fallback" ? "fallback model" : "primary model"} · reported ${e.r.model ?? "unknown"} · ${e.r.tool ?? "text reply"}`
+                      : "rule engine (no AI)"}
                   </div>
+                  <div className="mt-1.5 text-sm">{e.r.text}</div>
+                  {e.r.actions.length > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {e.r.actions.map((a, j) => (
+                        <button key={a.route} className="btn-ghost !py-1 text-xs" onClick={() => nav(a.route)}>
+                          {a.label}
+                          <span className={`mono rounded px-1 text-[9.5px] ${a.requires_confirmation ? "bg-amber/15 text-amber" : "bg-mint/15 text-mint"}`}>
+                            {a.requires_confirmation ? "preview · confirm there" : j === 0 && a.type === "navigate" ? "ran now" : "read-only"}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   {e.r.note && <div className="mt-2 rounded border border-amber/40 bg-amber/10 px-2 py-1.5 text-xs text-amber" data-testid="command-note">{e.r.note}</div>}
                 </>
               )}

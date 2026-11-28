@@ -7,6 +7,7 @@ import { Search } from "lucide-react";
 import { api } from "../lib/api";
 import type { ProductSummary } from "../lib/types";
 import { Empty, ErrorBox, Spinner, StatusPill } from "../components/ui";
+import { Graph3D, nodeTarget, type G3Edge, type G3Node } from "../components/Graph3D";
 
 interface GNode { id: string; type: string; label: string; sublabel?: string | null; status?: string; ref?: string; field_path?: string; product_id?: string }
 interface GEdge { id: string; source: string; target: string; type: string; field_path?: string; product_id?: string }
@@ -75,6 +76,7 @@ export function layout(nodes: GNode[], edges: GEdge[], focused: boolean) {
 export default function Graph() {
   const [params, setParams] = useSearchParams();
   const productId = params.get("product");
+  const view3d = params.get("view") === "3d";
   const nav = useNavigate();
   const [search, setSearch] = useState("");
   const [docFilter, setDocFilter] = useState("");
@@ -85,6 +87,7 @@ export default function Graph() {
     queryKey: ["graph", productId, docFilter, allEvidence],
     queryFn: () => api<{ nodes: GNode[]; edges: GEdge[]; truncated: boolean }>(productId ? `/api/v1/products/${productId}/graph${allEvidence ? "?expand=all" : ""}` : `/api/v1/graph${docFilter ? `?document_id=${docFilter}` : ""}`),
   });
+  const fullQ = useQuery({ queryKey: ["graph-full"], queryFn: () => api<{ nodes: G3Node[]; edges: G3Edge[] }>("/api/v1/graph/full"), enabled: view3d });
   const data = gQ.data;
   const laid = useMemo(() => (data ? layout(data.nodes, data.edges, !!productId) : []), [data, productId]);
   const docs = (data?.nodes ?? []).filter((n) => n.type === "source");
@@ -156,7 +159,7 @@ export default function Graph() {
           <h1 className="h-display mt-1 text-3xl sm:text-4xl">Every value, traced to its source.</h1>
           <p className="mt-1 text-sm text-ink-dim">Built from database joins (products ⇄ candidates ⇄ evidence ⇄ documents). Click a red <span className="text-danger">contradicts</span> edge to review the conflict.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={`flex flex-wrap items-center gap-2 ${view3d ? "hidden" : ""}`}>
           <div className="relative">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-ink-faint" aria-hidden />
             <input className="input !pl-8" placeholder="Search nodes" value={search} onChange={(e) => setSearch(e.target.value)} aria-label="Search graph nodes" />
@@ -170,6 +173,25 @@ export default function Graph() {
         </div>
       </div>
 
+      <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Graph view">
+        <button role="tab" aria-selected={!view3d} className={`rounded-md px-3 py-1 text-sm ${!view3d ? "bg-steel text-ink" : "text-ink-dim hover:text-ink"}`} onClick={() => setParams(productId ? { product: productId } : {})}>2D review graph</button>
+        <button role="tab" aria-selected={view3d} className={`rounded-md px-3 py-1 text-sm ${view3d ? "bg-steel text-ink" : "text-ink-dim hover:text-ink"}`} onClick={() => setParams({ view: "3d" })} data-testid="graph-3d-tab">3D overview</button>
+      </div>
+      {view3d ? (
+        <section className="panel mt-4 overflow-hidden" aria-label="3D graph canvas">
+          <div className="panel-head">
+            <div className="text-xs text-ink-dim">All products with their fields and source documents. Blue lines are evidence links (field → document holding the quote); red dashed lines and red rings are conflicts; amber rings are missing required fields. Drag to rotate. Click a product or field to open its review page, or a document to open the stored file.</div>
+          </div>
+          {fullQ.isLoading && <div className="p-6"><Spinner /></div>}
+          {fullQ.error && <div className="p-6"><ErrorBox error={fullQ.error} onRetry={() => fullQ.refetch()} /></div>}
+          {fullQ.data && fullQ.data.nodes.length === 0 && <div className="p-6"><Empty title="No products yet">Load the demo dataset on the Ingest page and run the pipeline.</Empty></div>}
+          {fullQ.data && fullQ.data.nodes.length > 0 && (
+            <Graph3D nodes={fullQ.data.nodes} edges={fullQ.data.edges} height={620}
+              onOpen={(n) => { const t = nodeTarget(n); if (t.route) nav(t.route); else if (t.href) window.open(t.href, "_blank", "noopener"); }} />
+          )}
+          <p className="border-t border-line px-4 py-2 text-[11px] text-ink-faint">Rendered in SVG with a 3D force layout and perspective projection (no WebGL). The 2D graph remains the review interface.</p>
+        </section>
+      ) : (<>
       <div className="mt-4 flex flex-wrap gap-2" role="tablist" aria-label="Focus product">
         <button role="tab" aria-selected={!productId} className={`rounded-full border px-3 py-1 text-sm ${!productId ? "border-cyan bg-cyan/10" : "border-line text-ink-dim hover:text-ink"}`} onClick={() => { setParams({}); setSel(null); }}>All products</button>
         {(prodsQ.data?.items ?? []).map((p) => (
@@ -246,7 +268,7 @@ export default function Graph() {
                     <span className={`mono ${e.type === "contradicts" ? "text-danger" : "text-ink-faint"}`}>{e.type}</span>{" "}
                     <span className="text-ink-dim">{b?.label}</span>
                     {e.type === "contradicts" && (
-                      <button className="ml-2 text-xs text-cyan hover:underline" onClick={() => openConflict(e.field_path, e.product_id ?? a?.ref)}>Review →</button>
+                      <button className="ml-2 text-xs text-cyan hover:underline" onClick={() => openConflict(e.field_path, e.product_id ?? a?.ref)} data-testid={`review-${e.field_path}`}>Review →</button>
                     )}
                   </li>
                 );
@@ -255,9 +277,10 @@ export default function Graph() {
             </ul>
           </section>
           {data?.truncated && <p className="text-xs text-amber">Showing the first products only; focus a product to load its subgraph.</p>}
-          <p className="text-xs text-ink-faint">2D graph is the review interface. A 3D view is not implemented.</p>
+          <p className="text-xs text-ink-faint">The 2D graph is the review interface. The 3D overview shows every product, field and document at once.</p>
         </aside>
       </div>
+      </>)}
     </div>
   );
 }

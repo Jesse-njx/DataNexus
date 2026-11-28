@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink, GitCompare, History, PencilLine, ShieldCheck } from "lucide-react";
+import { CheckCircle2, ExternalLink, FileText, GitCompare, History, LogIn, PencilLine, ShieldCheck } from "lucide-react";
 import { api, ApiError, fmtTime } from "../lib/api";
 import { useSession } from "../lib/session";
+import { coachEmit } from "../lib/coach";
 import type { Candidate, FieldState, ProductDetail } from "../lib/types";
 import { SourcePreview, type Focus } from "../components/SourcePreview";
 import { DataModeBadge, ErrorBox, ReadinessBar, Spinner, StatusPill } from "../components/ui";
@@ -29,7 +30,8 @@ export default function Product() {
   const { id } = useParams();
   const [params, setParams] = useSearchParams();
   const qc = useQueryClient();
-  const { can } = useSession();
+  const { can, me, login } = useSession();
+  const [switching, setSwitching] = useState(false);
   const q = useQuery({ queryKey: ["product", id], queryFn: () => api<ProductDetail>(`/api/v1/products/${id}`) });
   const p = q.data;
   const fieldPath = params.get("field") || p?.fields.find((f) => f.status === "conflict")?.field_path || "materials";
@@ -64,6 +66,8 @@ export default function Product() {
       const body = mode === "candidate" ? { selected_candidate_id: candId, reason, expected_version: p.version } : { value: manual, reason, expected_version: p.version };
       const r = await api<any>(`/api/v1/products/${p.id}/fields/${field.field_path}`, { method: "PATCH", json: body, headers: { "If-Match": `W/"${p.version}"` } });
       setNotice(`Saved revision v${r.version}. Readiness now ${r.readiness.passed_required}/${r.readiness.applicable_required} required rules.`);
+      coachEmit("review-saved", { productId: p.id, review: { version: r.version, field: field.field_path, before: `${p.readiness.passed_required}/${p.readiness.applicable_required}`,
+        after: `${r.readiness.passed_required}/${r.readiness.applicable_required}` } });
       await qc.invalidateQueries({ queryKey: ["product", id] });
       qc.invalidateQueries({ queryKey: ["products"] });
       qc.invalidateQueries({ queryKey: ["graph"] });
@@ -119,6 +123,7 @@ export default function Product() {
           </div>
           <ReadinessBar passed={r.passed_required} total={r.applicable_required} />
           <div className="mt-1 text-[11px] text-ink-faint">required rules passed / applicable (demo schema) — not a compliance probability</div>
+          <Link to={`/products/${p.id}/report`} className="btn-ghost mt-2 w-full" data-testid="open-report"><FileText className="h-4 w-4" /> Readiness report</Link>
           {can("mark_ready") && (
             <button className="btn-ghost mt-2 w-full" onClick={markReady} disabled={p.status === "ready"}>
               <ShieldCheck className="h-4 w-4" /> {p.status === "ready" ? "Marked ready" : "Mark ready (requires all rules)"}
@@ -230,7 +235,7 @@ export default function Product() {
                         {field.had_conflict && <span className="mono rounded bg-steel px-1.5 text-[10px] text-ink-dim">Source {GROUP_TAG[g] ?? "?"}</span>}
                         <span className="min-w-0 flex-1 truncate font-medium">{candDisplay(c)}</span>
                       </div>
-                      <button className="mt-1.5 block w-full rounded bg-obsidian/70 p-2 text-left font-mono text-[12px] text-ink-dim hover:text-ink" onClick={() => setCandId(c.id)} aria-label={`Show source for candidate from ${c.document_name}`}>
+                      <button className="mt-1.5 block w-full rounded bg-obsidian/70 p-2 text-left font-mono text-[12px] text-ink-dim hover:text-ink" onClick={() => { setCandId(c.id); coachEmit("source-shown"); }} aria-label={`Show source for candidate from ${c.document_name}`}>
                         “{c.evidence[0]?.quote ?? c.raw_value}”
                       </button>
                       <dl className="mono mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10.5px] text-ink-faint">
@@ -270,7 +275,14 @@ export default function Product() {
                   <p className="mt-1 text-[11px] text-ink-faint">Creates revision v{p.version + 1}; original candidates and evidence are never modified.</p>
                 </div>
               ) : (
-                <p className="rounded-lg border border-line p-3 text-xs text-ink-faint">Your role cannot review fields. Switch to Reviewer (top-right menu) to resolve this.</p>
+                <div className="rounded-lg border border-violet/40 bg-violet/5 p-3 text-xs text-ink-dim" data-testid="needs-reviewer">
+                  <div>Confirming a value needs the Reviewer role. As <b className="text-ink">{me?.role}</b>, the API refuses this action (403); hiding the form is only a convenience.</div>
+                  <button className="btn-violet mt-2 w-full !py-1.5 text-xs" disabled={switching} data-testid="switch-reviewer"
+                    onClick={async () => { setSwitching(true); try { await login("reviewer"); } finally { setSwitching(false); } }}>
+                    <LogIn className="h-3.5 w-3.5" /> {switching ? "Signing in as Reviewer…" : "Sign in as Reviewer (Rosa) to confirm"}
+                  </button>
+                  <div className="mt-1 text-[10.5px] text-ink-faint">A real demo sign-in; you stay on this field.</div>
+                </div>
               )}
 
               {field.history.length > 0 && (

@@ -202,10 +202,12 @@ def validate_file(path: str, original_name: str, sha: str, size: int) -> Validat
 
 def strip_image_metadata(path: str, mime: str) -> bytes:
     """Re-encode image pixels only (drops EXIF/GPS/text chunks)."""
-    from PIL import Image
+    from PIL import Image, ImageOps
 
     with Image.open(path) as im:
         im.load()
+        # bake the camera's EXIF orientation into the pixels before the metadata is dropped (phone photos)
+        im = ImageOps.exif_transpose(im) or im
         clean = Image.frombytes(im.mode, im.size, im.tobytes())  # pixels only, no metadata
         out = io.BytesIO()
         clean.save(out, format="PNG" if mime == "image/png" else "JPEG", quality=92)

@@ -121,3 +121,47 @@ body {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* guided demo: the element the coach asks you to click next */
+@keyframes dn-coach-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.95), 0 0 0 6px rgba(34, 211, 238, 0.18);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.95), 0 0 0 10px rgba(34, 211, 238, 0.05);
+  }
+}
+[data-coach-target] {
+  animation: dn-coach-ring 1.4s ease-in-out infinite;
+  border-radius: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+/* printable readiness report */
+.paper {
+  background: #fff;
+  color: #111827;
+}
+@media print {
+  @page {
+    margin: 12mm;
+  }
+  body {
+    background: #fff !important;
+  }
+  header,
+  footer,
+  .no-print {
+    display: none !important;
+  }
+  .paper {
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  .paper tr {
+    page-break-inside: avoid;
+  }
+}

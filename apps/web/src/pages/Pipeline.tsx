@@ -10,6 +10,8 @@ import { STAGES, type JobEvent, type Stage } from "../lib/types";
 import { useJobEvents } from "../lib/useJobEvents";
 import { useSession } from "../lib/session";
 import { DataModeBadge, ErrorBox, Stat, StatusPill } from "../components/ui";
+import { WorkSummary, type WorkSummaryData } from "../components/WorkSummary";
+import { coachEmit } from "../lib/coach";
 
 const LABEL: Record<Stage, string> = {
   intake: "Intake",
@@ -139,6 +141,20 @@ export default function Pipeline() {
     return fs && fs.status !== "pending" ? { ...v, status: fs.status, records: fs.records ?? v.records, errors: fs.errors ?? v.errors, durationMs: fs.duration_ms ?? v.durationMs } : v;
   });
 
+  // tell the guided demo once the run has really finished and its playback is complete
+  useEffect(() => {
+    if (!playbackDone || !pipeQ.data?.finished_at || !jobId) return;
+    let cancelled = false;
+    api<WorkSummaryData>(`/api/v1/pipelines/${jobId}/summary`).then((sm) => {
+      if (cancelled) return;
+      coachEmit("pipeline-finished", { jobId, summary: { elapsed_seconds: sm.elapsed_seconds, fields_with_evidence: sm.current.fields_with_evidence, conflicts: sm.current.fields_in_conflict,
+        missing: sm.current.fields_missing_required, documents_parsed: sm.documents_parsed, documents_total: sm.documents_total } });
+    }).catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [playbackDone, pipeQ.data?.finished_at, jobId]);
+
   const activeIdx = stageViews.findIndex((s) => s.status === "running");
   const nodes = stageViews.map((v, i) => ({
     id: v.stage,
@@ -185,7 +201,7 @@ export default function Pipeline() {
           <DataModeBadge mode="Sample dataset" />
           <StatusPill status={jobStatus === "succeeded" ? (partial ? "partial" : "pass") : jobStatus === "failed" ? "fail" : "single_source"} label={partial && jobStatus === "succeeded" ? "Partial result" : `job ${jobStatus}`} />
           {!playbackDone && !instant && events.length > 0 && (
-            <button className="btn-ghost" onClick={() => setShown(events.length)}><FastForward className="h-4 w-4" /> Skip to end</button>
+            <button className="btn-ghost" onClick={() => setShown(events.length)} data-testid="skip-to-end"><FastForward className="h-4 w-4" /> Skip to end</button>
           )}
           {playbackDone && (
             <button className="btn-ghost" onClick={() => { setInstant(false); setShown(0); }}><RotateCcw className="h-4 w-4" /> Replay events</button>
@@ -200,6 +216,16 @@ export default function Pipeline() {
       <p className="mt-2 text-xs text-ink-faint">
         Every node, count and duration comes from persisted backend job events. A fresh run is replayed one event at a time (≈85 ms each) so it is legible; durations are the worker&apos;s own timestamps.
       </p>
+
+      {playbackDone && pipeQ.data?.finished_at && (
+        <section className="panel mt-4 p-4" aria-label="Work summary">
+          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="font-display font-semibold">What this run did</h2>
+            <span className="mono text-ink-faint">from the database · job timestamps</span>
+          </div>
+          <WorkSummary pipelineId={pipeQ.data.id} />
+        </section>
+      )}
 
       <div className="mt-4 grid gap-4 xl:grid-cols-[220px_minmax(0,1fr)]">
         {/* input cards */}

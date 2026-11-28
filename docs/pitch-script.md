@@ -24,11 +24,14 @@ Track 2, "Your Data, Working for You". Format assumed from the event site: 2 min
 
 ### Live demo — 60 seconds
 
+Click **Start live demo** on the landing page; the coach panel (bottom corner) prompts every step below and advances on real server events.
+
 1. Click "Load Demo Dataset". "A web page, a PDF spec sheet, a spreadsheet, photos and a scanned inspection record."
 2. Pipeline runs. "Each stage is a real job event from the server."
 3. Open the product with the conflict. "The PDF says one material, the spreadsheet another. We keep both."
 4. Click the material field. "It jumps to the page and row the value came from."
-5. Choose a source, type a reason, save. "Readiness moves because a rule now passes. Origin is missing, so it stays empty."
+5. The coach says review needs the Reviewer role; click "Sign in as Reviewer". "Roles are enforced by the API; the Analyst would get a 403." Choose a source, type a reason, save. "Readiness moves because a rule now passes. Origin is missing, so it stays empty."
+5b. Open the readiness report. "One page, every row from the database, printable."
 6. Export and open the file on screen. "The sources are inside it."
 
 If anything stalls: say "let me try that again" once, then play the recorded backup.
@@ -76,7 +79,7 @@ Reproduced by the auditing session: 81 backend tests, 10 unit tests, typecheck a
 
 Demo risk: the GLM endpoint stalled twice for 30 s during the audit, then recovered. Keep the 60-second recording ready and do not make the voice command the first thing you show.
 
-Actual demo data: three products (P-100 pump, V-200 valve, F-300 elbow), two conflicts (P-100 materials, V-200 mass), one missing value (F-300 country of origin). The review step needs the Reviewer role: switch role from the user menu before confirming.
+Actual demo data: three products (P-100 pump, V-200 valve, F-300 elbow), two conflicts (P-100 materials, V-200 mass), one missing value (F-300 country of origin). The review step needs the Reviewer role. In the guided demo the coach offers "Sign in as Reviewer" (a real demo sign-in that stays on the field); outside it, the product page offers the same button.
 
 ## Confirm before recording
 

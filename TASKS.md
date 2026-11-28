@@ -26,7 +26,29 @@ Status as of 2026-11-28. Nothing has been committed, pushed or deployed.
 - [x] Disabled buttons show a one-line reason (run pipeline, web import, review confirm, export preview, draft generate).
 - [x] Docs: README, docs/architecture.md, docs/threat-model.md, docs/demo.md, docs/assets.md
 
-## Verification (latest run, 2026-11-28)
+## Done (v2, branch v2-hackathon, uncommitted)
+
+- [x] Guided "Start live demo" coach (landing + home), advancing on real events; reset branch; one-click real Reviewer sign-in on the review step (RBAC unchanged)
+- [x] Operator console `/home` (`GET /dashboard`): greeting, 4 KPI cards with "how computed", 3D graph, files-to-reviewed chart, readiness per product, needs-attention list, latest run summary, role permissions, audit activity
+- [x] Work summary per run (`GET /pipelines/{id}/summary`): counts and job timestamps only
+- [x] Document scanner on Ingest (camera / file → upload validation → pipeline OCR → `GET /documents/{id}/ocr` overlay with kept, used and dropped lines); EXIF orientation applied before stripping
+- [x] Readiness report page + downloadable HTML (`GET /products/{id}/report[.html]`)
+- [x] 3D product graph (SVG, deterministic 3D force layout, `GET /graph/full`); capabilities `graph_3d.available = true`
+- [x] Command drawer: engine status, "Answered by" label, human-in-the-loop boundary, Owner toggle for external model access
+- [x] `scripts/demo.sh` one-command start; mobile fixes at 375 px (Ingest source list, coach docking)
+
+## Verification (v2 run, 2026-11-28)
+
+| Command | Result |
+|---|---|
+| `cd services/api && .venv/bin/python -m pytest -q -p no:cacheprovider` | **90 passed** (81 v1 + 9 in `tests/test_insights.py`) |
+| `cd apps/web && npx tsc -b --noEmit && npx eslint src --max-warnings=0` | clean |
+| `cd apps/web && npx vitest run` | **12 passed** (4 files) |
+| `cd apps/web && npx vite build` | built |
+| `cd apps/web && npx playwright test --repeat-each=2` (stack running) | **4 passed** (core demo path + guided live demo, twice each) |
+| Guided live demo at 375 x 812 (temporary copy of the spec) | passed |
+
+## Verification (v1 run, 2026-11-28)
 
 | Command | Result |
 |---|---|
@@ -53,7 +75,7 @@ Live provider checks, run once each with tiny prompts:
 - [ ] Redis or an external worker. A bounded in-process executor is used; running jobs are marked failed on restart.
 - [ ] Postgres verification. Only SQLite has been exercised.
 - [ ] Docker Compose (`infra/`). Written but never built or run. Its internal network also blocks egress for AI and web import.
-- [ ] 3D graph. Only the 2D graph exists. The hero is an SVG illustration.
+- [ ] 3D graph is SVG (no WebGL); not tuned for large graphs.
 - [ ] Multi-page crawling. Web import fetches a single page.
 - [ ] Real tariff classification. Demo-schema placeholders only.
 - [ ] Voice input. Browser `SpeechRecognition` is feature-detected behind a consent notice, but not covered by tests.

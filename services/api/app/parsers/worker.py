@@ -227,17 +227,27 @@ OCR_MIN_CONFIDENCE = 0.6
 OCR_PDF_SCALE = 2.0  # render scanned PDF pages at 144 dpi; boxes are mapped back to PDF points
 
 
-def _ocr_lines(engine, image, page: int, scale: float = 1.0) -> list[dict]:
-    """Run OCR on one page image -> line chunks with an axis-aligned bbox (in page units) and the engine's confidence."""
+MAX_DROPPED_LINES = 200
+
+
+def _ocr_lines(engine, image, page: int, scale: float = 1.0, dropped: list | None = None) -> list[dict]:
+    """Run OCR on one page image -> line chunks with an axis-aligned bbox (in page units) and the engine's confidence.
+
+    Lines under OCR_MIN_CONFIDENCE (or shorter than 2 characters) are never used as evidence. When `dropped` is
+    given they are appended to it with their reason, so the UI can show what was discarded instead of hiding it."""
     result, _ = engine(image)
     lines = []
     for i, (box, text, conf) in enumerate(result or []):
         text = norm_ws(str(text))
-        if len(text) < 2 or float(conf) < OCR_MIN_CONFIDENCE:
-            continue
         xs, ys = [float(p[0]) / scale for p in box], [float(p[1]) / scale for p in box]
+        bbox = [round(min(xs), 2), round(min(ys), 2), round(max(xs), 2), round(max(ys), 2)]
+        if len(text) < 2 or float(conf) < OCR_MIN_CONFIDENCE:
+            if dropped is not None and len(dropped) < MAX_DROPPED_LINES:
+                dropped.append({"page": page, "text": text[:MAX_CELL], "bbox": bbox, "confidence": round(float(conf), 3),
+                                "reason": "too short" if len(text) < 2 else f"confidence below {OCR_MIN_CONFIDENCE}"})
+            continue
         lines.append({"page": page, "row": None, "column": "ocr", "selector": f"ocr:page[{page}]/line[{i + 1}]", "text": text[:MAX_CELL],
-                      "bbox": [round(min(xs), 2), round(min(ys), 2), round(max(xs), 2), round(max(ys), 2)], "confidence": round(float(conf), 3)})
+                      "bbox": bbox, "confidence": round(float(conf), 3)})
     # reading order: top-to-bottom, then left-to-right (stable)
     lines.sort(key=lambda c: (round(c["bbox"][1] / 8), c["bbox"][0]))
     return lines
@@ -251,8 +261,9 @@ def ocr_image(path: str) -> dict:
     with Image.open(path) as im:
         rgb = np.array(im.convert("RGB"))
         w, h = im.size
-    chunks = _ocr_lines(RapidOCR(), rgb, 1)
-    return {"page_count": 1, "pages": [{"page": 1, "width": w, "height": h}], "chunks": chunks, "engine": OCR_ENGINE}
+    dropped: list = []
+    chunks = _ocr_lines(RapidOCR(), rgb, 1, dropped=dropped)
+    return {"page_count": 1, "pages": [{"page": 1, "width": w, "height": h}], "chunks": chunks, "dropped": dropped, "engine": OCR_ENGINE}
 
 
 def ocr_pdf(path: str) -> dict:
@@ -262,7 +273,7 @@ def ocr_pdf(path: str) -> dict:
 
     engine = RapidOCR()
     pdf = pdfium.PdfDocument(path)
-    chunks, pages = [], []
+    chunks, pages, dropped = [], [], []
     try:
         for pno in range(len(pdf)):
             if pno >= 10:  # bounded work per document
@@ -271,10 +282,10 @@ def ocr_pdf(path: str) -> dict:
             w, h = page.get_size()
             pages.append({"page": pno + 1, "width": float(w), "height": float(h)})
             img = page.render(scale=OCR_PDF_SCALE).to_pil().convert("RGB")
-            chunks += _ocr_lines(engine, np.array(img), pno + 1, OCR_PDF_SCALE)
+            chunks += _ocr_lines(engine, np.array(img), pno + 1, OCR_PDF_SCALE, dropped=dropped)
     finally:
         pdf.close()
-    return {"page_count": len(pages), "pages": pages, "chunks": chunks, "engine": OCR_ENGINE}
+    return {"page_count": len(pages), "pages": pages, "chunks": chunks, "dropped": dropped, "engine": OCR_ENGINE}
 
 
 def main(argv: list[str]) -> int:

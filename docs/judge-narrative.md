@@ -56,7 +56,7 @@ A shorter one for the boundary, in the style that won this host's last event: **
 | Report | "The export, with sources and a hash inside it." |
 | Setup | "One command, seeded, the same three products every time." |
 
-Items that depend on the v2 branch (camera scan, work summary, graph, readiness report, guided demo) are confirmed in the section at the end once audited.
+The v2 additions are listed at the end.
 
 ## At the table (Saturday preliminary assessment)
 
@@ -84,4 +84,19 @@ Avoid: compliant, certified, accurate, confidence, automated compliance, verifie
 
 ## v2 additions (fill in after audit)
 
-To be completed by the coordinator once the v2 branch is verified.
+Audited on 2026-11-28: 90 backend tests, 12 unit tests and 2 Playwright tests (core path and guided demo) pass on the v2 branch.
+
+| Addition | Say this | Point at |
+|---|---|---|
+| Guided demo advances on real events | "The guide moves when the server reports the job finished, not on a timer." | The coach panel |
+| The review step signs in as the Reviewer for real | "I am changing hats on purpose. The Analyst who loaded the files is not allowed to approve them, and the server is what says no." | "Sign in as Reviewer", then the role badge |
+| Home shows counts with their formula | "Twenty-one of twenty-one fields have a quote. Thirty of thirty-six required rules pass. Every card says how it was counted." | The KPI cards and their captions |
+| Work summary refuses to invent savings | "We show what the run did: documents, fields, conflicts, seconds. We do not turn that into hours or dollars saved, because we have not measured it." | "What this run did" |
+| 3D product graph | "Every blue line is a quote. The red dashed line is two documents disagreeing. Click it and you are on the field." | The graph on Home |
+| Camera scanner shows kept and dropped lines | "It shows you what it read and what it refused to read. A dropped line is drawn in red with the reason." | The overlay on the photo |
+| Readiness report | "One page per product: value, quote, page, who reviewed it and why, and the hash of the export." | Print or download |
+| Command drawer boundary | "Three lists: runs now, needs your click, never. Review and mark-ready are in never." | The boundary box |
+
+New demo path: Start live demo, then follow the coach through eleven steps. The role switch from the user menu is no longer needed.
+
+Be exact about the graph: it is a 3D layout drawn in SVG, not WebGL, and it is sized for a demo catalogue. Camera capture was verified with an uploaded photo of a printed label; a live webcam and a phone camera were not tried. Scanning a label whose SKU matches a demo product adds real candidates to that product, so reset afterwards.

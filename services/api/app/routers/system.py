@@ -81,7 +81,10 @@ def capabilities():
         "stt": {"available": "browser-dependent", "provider": "Web Speech API if present (may send audio to the browser vendor; user consent required)"},
         "tariff_data": {"available": False, "reason": "No official tariff snapshot loaded; demo-schema candidates only.",
                         "reference_url": "https://www.cbsa-asfc.gc.ca/trade-commerce/tariff-tarif/menu-eng.html"},
-        "database": db_kind, "queue": "in-process bounded executor (Redis not required)", "graph_3d": False,
+        "database": db_kind, "queue": "in-process bounded executor (Redis not required)",
+        "graph_3d": {"available": True, "renderer": "SVG with perspective projection and a 3D force layout (no WebGL, no extra dependency)",
+                     "data": "GET /api/v1/graph/full", "fallback": "2D graph (the review interface)"},
+        "document_scanner": {"available": ocr_available(), "input": "camera photo or image file", "path": "normal upload validation -> pipeline OCR stage"},
     }
 
 

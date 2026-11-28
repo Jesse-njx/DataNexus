@@ -9,6 +9,8 @@ const Pipeline = lazy(() => import("./pages/Pipeline"));
 const Graph = lazy(() => import("./pages/Graph"));
 const Product = lazy(() => import("./pages/Product"));
 const Compliance = lazy(() => import("./pages/Compliance"));
+const Home = lazy(() => import("./pages/Home"));
+const Report = lazy(() => import("./pages/Report"));
 
 const guard = (el: JSX.Element) => <RequireAuth>{el}</RequireAuth>;
 
@@ -18,10 +20,12 @@ export default function App() {
       <Suspense fallback={<div className="p-10"><Spinner /></div>}>
         <Routes>
           <Route path="/" element={<Launch />} />
+          <Route path="/home" element={guard(<Home />)} />
           <Route path="/ingest" element={guard(<Ingest />)} />
           <Route path="/pipeline/:jobId" element={guard(<Pipeline />)} />
           <Route path="/graph" element={guard(<Graph />)} />
           <Route path="/products/:id" element={guard(<Product />)} />
+          <Route path="/products/:id/report" element={guard(<Report />)} />
           <Route path="/compliance" element={guard(<Compliance />)} />
           <Route path="*" element={<div className="mx-auto max-w-xl p-10"><Empty title="Page not found" /></div>} />
         </Routes>

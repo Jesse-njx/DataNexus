@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from . import errors
 from .config import get_settings
 from .db import SessionLocal
-from .routers import auth, documents, exports, pipelines, products, system
+from .routers import auth, documents, exports, insights, pipelines, products, system
 
 
 class JsonFormatter(logging.Formatter):
@@ -88,7 +88,7 @@ def create_app() -> FastAPI:
                                    "latency_ms": round((time.perf_counter() - t0) * 1000, 1)})
         return response
 
-    for r in (auth.router, documents.router, pipelines.router, products.router, exports.router, system.router):
+    for r in (auth.router, documents.router, pipelines.router, products.router, exports.router, system.router, insights.router):
         app.include_router(r)
     return app
 

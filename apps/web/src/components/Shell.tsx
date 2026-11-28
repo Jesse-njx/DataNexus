@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { ROLE_INFO, useSession } from "../lib/session";
 import type { Role } from "../lib/types";
 import { CommandDrawer } from "./CommandDrawer";
+import { CoachPanel } from "./CoachPanel";
 import { SummaryVoice } from "./SummaryVoice";
 import { Modal, Spinner } from "./ui";
 import { useQueryClient } from "@tanstack/react-query";
@@ -61,12 +62,13 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="flex min-h-screen flex-col">
       <header className="sticky top-0 z-40 border-b border-line bg-obsidian/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-[1680px] items-center gap-3 px-4">
-          <Link to="/" className="flex items-center gap-2" aria-label="DataNexus home">
+          <Link to={me ? "/home" : "/"} className="flex items-center gap-2" aria-label="DataNexus home">
             <BrandMark />
             <span className="font-display text-[15px] font-bold tracking-tight">DataNexus</span>
           </Link>
           {me && (
             <nav aria-label="Primary" className="ml-4 hidden items-center gap-1 md:flex">
+              <NavLink to="/home" className={({ isActive }) => navCls(isActive)}>Home</NavLink>
               <NavLink to="/ingest" className={({ isActive }) => navCls(isActive)}>Ingest</NavLink>
               <LatestPipelineLink />
               <NavLink to="/graph" className={({ isActive }) => navCls(isActive)}>Graph</NavLink>
@@ -114,6 +116,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
         {me && (
           <nav aria-label="Primary mobile" className="flex gap-1 overflow-x-auto border-t border-line px-2 py-1 md:hidden">
+            <NavLink to="/home" className={({ isActive }) => navCls(isActive)}>Home</NavLink>
             <NavLink to="/ingest" className={({ isActive }) => navCls(isActive)}>Ingest</NavLink>
             <LatestPipelineLink />
             <NavLink to="/graph" className={({ isActive }) => navCls(isActive)}>Graph</NavLink>
@@ -126,6 +129,7 @@ export function Shell({ children }: { children: ReactNode }) {
         DataNexus produces evidence-backed data for human review. It is not a customs ruling or a legal compliance guarantee. Demo data is synthetic.
       </footer>
       {me && <CommandDrawer open={cmdOpen} onOpen={() => setCmdOpen(true)} onClose={() => setCmdOpen(false)} />}
+      <CoachPanel />
       <Modal open={confirmReset} title="Reset demo workspace?" onClose={() => setConfirmReset(false)}>
         <p className="text-sm text-ink-dim">
           This deletes all documents, products, reviews, pipeline runs and exports in <b className="text-ink">{me?.workspace.name}</b> only. Sample users and
@@ -139,7 +143,7 @@ export function Shell({ children }: { children: ReactNode }) {
               await api("/api/v1/demo/reset", { method: "POST" });
               qc.invalidateQueries();
               setConfirmReset(false);
-              nav("/ingest");
+              nav("/home");
             } finally {
               setResetting(false);
             }

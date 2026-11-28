@@ -1,13 +1,16 @@
 import { useCallback, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { FileImage, FileSpreadsheet, FileText, FileType, Globe, Play, RefreshCw, Trash2, UploadCloud, X, Database } from "lucide-react";
+import { Camera, FileImage, FileSpreadsheet, FileText, FileType, Globe, Play, RefreshCw, Trash2, UploadCloud, X, Database } from "lucide-react";
 import { api, ApiError, fmtBytes, fmtTime, idemKey, uploadFile } from "../lib/api";
 import { useSession } from "../lib/session";
 import type { DocumentRow } from "../lib/types";
 import { DataModeBadge, ErrorBox, Spinner, StatusPill } from "../components/ui";
+import { coachEmit } from "../lib/coach";
+import { Scanner } from "../components/Scanner";
 
 const SOURCES = [
+  { id: "scan", label: "Scan with camera", icon: Camera, accept: "", hint: "Photo of a label or record · local OCR shows every line it read" },
   { id: "web", label: "Website URL", icon: Globe, accept: "", hint: "Public, authorised pages only · single page" },
   { id: "pdf", label: "PDF", icon: FileText, accept: ".pdf", hint: "Spec sheets, data sheets" },
   { id: "table", label: "CSV / XLSX", icon: FileSpreadsheet, accept: ".csv,.xlsx", hint: "Price lists, item masters" },
@@ -59,6 +62,7 @@ export default function Ingest() {
     mutationFn: () => api<any>("/api/v1/demo/load", { method: "POST" }),
     onSuccess: (r) => {
       qc.invalidateQueries();
+      coachEmit("demo-loaded", { jobId: r.job_id });
       nav(`/pipeline/${r.job_id}`);
     },
   });
@@ -116,6 +120,7 @@ export default function Ingest() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {anySample && <DataModeBadge mode="Sample dataset" />}
+          <button className="btn-ghost !px-4 !py-2.5" onClick={() => setSource("scan")} data-testid="open-scanner"><Camera className="h-4 w-4" /> Scan with camera</button>
           <button className="btn-violet !px-4 !py-2.5" disabled={!canUpload || demoM.isPending} onClick={() => demoM.mutate()} data-testid="load-demo"
             title={canUpload ? "Uploads the bundled synthetic manufacturer files through the normal validation path and starts a pipeline" : "Requires Analyst or Owner"}>
             <Database className="h-4 w-4" /> {demoM.isPending ? "Loading sample manufacturer…" : "Load demo dataset & run pipeline"}
@@ -127,15 +132,15 @@ export default function Ingest() {
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[230px_minmax(0,1fr)_300px]">
         {/* sources */}
-        <nav aria-label="Source type" className="panel h-fit p-2">
-          <div className="eyebrow px-2 pb-2 pt-1">Source</div>
+        <nav aria-label="Source type" className="panel flex h-fit gap-1 overflow-x-auto p-2 lg:block">
+          <div className="eyebrow hidden px-2 pb-2 pt-1 lg:block">Source</div>
           {SOURCES.map((s) => (
             <button key={s.id} onClick={() => setSource(s.id)} aria-pressed={source === s.id}
-              className={`flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left ${source === s.id ? "bg-steel" : "hover:bg-steel/60"}`}>
+              className={`flex shrink-0 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left lg:w-full ${source === s.id ? "bg-steel" : "hover:bg-steel/60"}`}>
               <s.icon className="mt-0.5 h-4 w-4 shrink-0 text-cyan" aria-hidden />
               <span>
-                <span className="block text-sm">{s.label}</span>
-                <span className="block text-[11px] leading-snug text-ink-faint">{s.hint}</span>
+                <span className="block whitespace-nowrap text-sm lg:whitespace-normal">{s.label}</span>
+                <span className="hidden text-[11px] leading-snug text-ink-faint lg:block">{s.hint}</span>
               </span>
             </button>
           ))}
@@ -143,7 +148,9 @@ export default function Ingest() {
 
         {/* center */}
         <section className="min-w-0 space-y-4">
-          {source === "web" ? (
+          {source === "scan" ? (
+            <Scanner manufacturerId={manufacturer?.id} canScan={canUpload && can("run_pipeline")} />
+          ) : source === "web" ? (
             <div className="panel p-4">
               <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(e) => { e.preventDefault(); webM.mutate(); }}>
                 <label className="sr-only" htmlFor="url">Public product page URL</label>

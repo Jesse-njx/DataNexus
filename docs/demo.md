@@ -1,6 +1,29 @@
 # Demo script (about 2 minutes, from an empty workspace)
 
-Start the stack with `./scripts/dev.sh`, then open http://localhost:5174.
+Start the stack with `./scripts/demo.sh`, then open http://localhost:5174.
+
+## Guided path (recommended; this is what to film)
+
+Click **Start live demo**. A coach panel in the bottom corner says what to click next; it advances only on real events (API success, job finished, session role, route). It is covered by the Playwright test `guided live demo` in `apps/web/e2e/demo.spec.ts`.
+
+1. **Start live demo** on `/`: real sign-in as Analyst (Arjun), lands on the operator console `/home`.
+2. If the workspace already has data, the coach offers **Reset demo workspace** (signs in as Owner, resets, signs back in as Analyst). On an empty workspace this step passes by itself.
+3. Coach → **Open Ingest**, then click **Load demo dataset & run pipeline** (outlined).
+4. The pipeline page plays the real job events. When the job finishes the coach states the elapsed time and counts, and the page shows "What this run did" (database counts only).
+5. Click **Continue to product graph**.
+6. Click **Review →** next to P-100 *materials* in the conflicts list.
+7. Click the quote on a candidate (e.g. the PDF one) to see the page line or CSV row.
+8. Coach: **Sign in as Reviewer** (real sign-in as Rosa; you stay on the same field).
+9. Choose **Use this value** on the PDF candidate, type a reason, click **Confirm materials as reviewed**. The coach shows the revision and the readiness before and after.
+10. Coach → **Open readiness report**: the printable one-page report; **Download HTML** saves it.
+11. Coach → **Open Readiness & export**, click **Preview export**, then **Confirm & generate draft CSV**. The coach shows the file name and SHA-256; **Download** it.
+12. Coach → **Back to home**: one conflict and one missing field remain in "Needs attention"; the 3D graph shows the remaining conflict.
+
+Optional extras: Ingest → **Scan with camera** (photo of a printed label with a SKU; shows kept, used and dropped OCR lines), Graph → **3D overview**, the command drawer (⌘K) with its "Answered by" label.
+
+## Manual path (v1)
+
+Logging in now lands on `/home`; open **Ingest** from the nav for step 3. On the product page an Analyst sees **Sign in as Reviewer (Rosa) to confirm** instead of switching from the user menu (both work).
 
 Every step below runs against the real API and database. The Playwright spec `apps/web/e2e/demo.spec.ts` automates the same path, steps 1 to 11.
 
@@ -28,7 +51,7 @@ Every step below runs against the real API and database. The Playwright spec `ap
 - "If we can't show where it came from, we don't call it verified." Unreviewed values are labelled *Corroborated* or *Single source*, never *verified*.
 - AI is optional. With `AI_MODE=disabled` the demo is identical, because extraction is deterministic. Documents reach the external model only after an Owner opts in on the Ingest page.
 - Optional: open F-300 → `mass` → **Show source** on the scan candidate. The scanned page renders with the OCR line boxed, and an amber note says the value was read by OCR.
-- Not shown, because it is not implemented: 3D graph and real tariff classification.
+- Not shown, because it is not implemented: real tariff classification. The 3D graph is an SVG overview; review happens in the 2D graph and the product page.
 
 ## Recovery
 
