@@ -152,6 +152,9 @@ class OpenAICompatProvider(Provider):
                     body.pop("reasoning_effort")
                     self.reasoning_effort = ""
                     continue
+                if r.status_code == 404:  # unknown or retired model id: let the next provider in the chain answer
+                    self._record(False)
+                    raise AIUnavailable("AI provider does not know this model (HTTP 404).")
                 if r.status_code >= 400:
                     self._record(False)
                     raise AIError(f"AI provider rejected the request (HTTP {r.status_code}).")
