@@ -6,7 +6,8 @@ import { api } from "../lib/api";
 interface CmdResult {
   text: string;
   mode: "llm" | "rules";
-  model?: string;
+  provider?: "primary" | "fallback" | "rules";
+  model?: string | null;
   note?: string | null;
   tool?: string | null;
   actions: { type: string; label: string; route: string; requires_confirmation?: boolean }[];
@@ -139,8 +140,10 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
                 <>
                   <div className="mt-1 text-sm">{e.r.text}</div>
                   <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className="mono rounded bg-steel px-1.5 py-0.5 text-ink-faint">
-                      {e.r.mode === "llm" ? `External model · ${e.r.model ?? ""} · ${e.r.tool ?? "text reply"}` : "Rule-based (no AI)"}
+                    <span className="mono rounded bg-steel px-1.5 py-0.5 text-ink-faint" data-testid="command-mode">
+                      {e.r.mode === "llm"
+                        ? `${e.r.provider === "fallback" ? "Fallback model" : "Primary model"} · reported ${e.r.model ?? "unknown"} · ${e.r.tool ?? "text reply"}`
+                        : "Rule-based (no AI)"}
                     </span>
                     {e.r.actions.map((a) => (
                       <button key={a.route} className="btn-ghost !py-1 text-xs" onClick={() => nav(a.route)}>{a.label}</button>

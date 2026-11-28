@@ -243,6 +243,7 @@ export default function Compliance() {
             </label>
             <button className="btn-ghost w-full" onClick={doPreview} disabled={!sel.size || !can("export")} data-testid="export-preview">Preview export</button>
             {!can("export") && <p className="text-xs text-ink-faint">Viewers cannot export.</p>}
+            {can("export") && !sel.size && <p className="text-xs text-amber">Select at least one product to preview an export.</p>}
             {err != null && <ErrorBox error={err instanceof ApiError && err.code === "not_ready" ? `${err.message} (${(err.body.not_ready ?? []).join(", ")})` : err} />}
             {preview && (
               <div className="space-y-2">
@@ -255,6 +256,7 @@ export default function Compliance() {
                     ))}
                   </tbody>
                 </table>
+                {preview.requires_draft && !draft && <p className="text-xs text-amber">Some records are not marked ready: tick “Draft export” to generate a file with a DRAFT warning, or mark them ready first.</p>}
                 <button className="btn-primary w-full" disabled={busy || (preview.requires_draft && !draft)} onClick={generate} data-testid="export-generate">
                   {busy ? "Generating…" : `Confirm & generate ${draft ? "draft " : ""}${format.toUpperCase()}`}
                 </button>

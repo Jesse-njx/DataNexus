@@ -32,7 +32,10 @@ def test_unit_conversion_to_mm_and_kg(demo):
     f = c.get(f"/api/v1/products/{prods['F-300']['id']}").json()
     mass = field(f, "mass")
     assert mass["value"]["value"] == "0.45" and mass["value"]["unit"] == "kg"
-    assert {x["normalized_value"]["raw"] for x in mass["candidates"]} == {"450 g", "0.45"}
+    # HTML (450 g), CSV (0.45) and OCR of the image-only scanned PDF all normalise to 0.45 kg
+    assert {x["document_name"] for x in mass["candidates"]} == {"northbridge-catalogue.html", "northbridge-price-list.csv",
+                                                                 "northbridge-F-300-inspection-scan.pdf"}
+    assert {x["normalized_value"]["value"] for x in mass["candidates"]} == {"0.45"} and mass["status"] == "corroborated"
     assert field(f, "dimensions.diameter")["value"]["value"] == "25.4"
 
 
@@ -134,3 +137,33 @@ def test_deterministic_results_after_reset(fresh):
     assert fresh.post("/api/v1/demo/reset").status_code == 200
     _, b = snapshot()
     assert a == b
+
+
+def test_scanned_pdf_is_read_by_ocr_with_anchored_evidence(demo):
+    """The scan has no text layer; values come from local OCR and keep page + bbox evidence."""
+    c, prods, _ = demo
+    docs = {d["filename"]: d for d in c.get("/api/v1/documents").json()["items"]}
+    scan = docs["northbridge-F-300-inspection-scan.pdf"]
+    assert scan["relevance"] == "relevant"
+    chunks = c.get(f"/api/v1/documents/{scan['id']}/chunks").json()["items"]
+    assert chunks and all(ch["column"] == "ocr" and ch["selector"].startswith("ocr:page[1]/line[") for ch in chunks)
+    f = c.get(f"/api/v1/products/{prods['F-300']['id']}").json()
+    ocr_cands = [x for fld in f["fields"] for x in fld["candidates"] if x["document_name"] == scan["filename"]]
+    assert {x["field_path"] for x in ocr_cands} >= {"materials", "mass"}
+    for x in ocr_cands:
+        assert x["method"] == "rule:ocr-key-value@1"
+        ev = x["evidence"][0]
+        assert ev["anchor"]["page"] == 1 and len(ev["anchor"]["bbox"]) == 4
+        chunk = next(ch for ch in chunks if ch["id"] == ev["chunk_id"])
+        assert chunk["text"][ev["anchor"]["start"]:ev["anchor"]["end"]] == ev["quote"]
+    # no country appears in the scan, so it must still be missing (OCR does not invent values)
+    assert next(fld for fld in f["fields"] if fld["field_path"] == "country_of_origin")["status"] == "missing"
+
+
+def test_image_ocr_links_sku_from_printed_text(demo):
+    c, prods, _ = demo
+    docs = {d["filename"]: d for d in c.get("/api/v1/documents").json()["items"]}
+    img = docs["P-100_pump_illustrative.png"]
+    chunks = c.get(f"/api/v1/documents/{img['id']}/chunks").json()["items"]
+    ocr = [ch for ch in chunks if ch["column"] == "ocr"]
+    assert any("P-100 Centrifugal Pump" in ch["text"] for ch in ocr) and all(ch["bbox"] for ch in ocr)

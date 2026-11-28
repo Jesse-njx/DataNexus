@@ -21,7 +21,7 @@ from ..db import SessionLocal
 from ..jobs.executor import check_cancel, emit
 from ..models import Document, DocumentChunk, Evidence, Manufacturer, PipelineRun, Product, ProductFieldCandidate
 from ..parsers.runner import ParseError, parse_file
-from ..parsers.worker import PARSER_VERSION
+from ..parsers.worker import OCR_ENGINE, PARSER_VERSION
 from .extraction import EXTRACTOR_VERSION, ChunkView, RawCandidate, extract
 from .fields import load_field_states, quality_counts
 from .llm_extract import llm_extract_candidates
@@ -30,7 +30,16 @@ from .storage import store
 from .validation import validate_product
 
 log = logging.getLogger("datanexus.pipeline")
-PIPELINE_VERSION = f"dn-pipeline@1.0+{PARSER_VERSION}+{EXTRACTOR_VERSION}+{NORMALIZER_VERSION}"
+OCR_VERSION = f"dn-ocr@1.0+{OCR_ENGINE}"
+
+
+def ocr_available() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("rapidocr_onnxruntime") is not None and importlib.util.find_spec("onnxruntime") is not None
+
+
+PIPELINE_VERSION = f"dn-pipeline@1.0+{PARSER_VERSION}+{EXTRACTOR_VERSION}+{NORMALIZER_VERSION}" + (f"+{OCR_VERSION}" if ocr_available() else "")
 STAGES = ["intake", "parse", "ocr", "extract", "resolve", "validate", "review", "export"]
 
 
@@ -58,7 +67,7 @@ class StageTimer:
 
 def _chunk_views(db: Session, doc: Document) -> list[ChunkView]:
     rows = db.scalars(
-        select(DocumentChunk).where(DocumentChunk.document_id == doc.id, DocumentChunk.parser_version == PARSER_VERSION).order_by(DocumentChunk.seq)
+        select(DocumentChunk).where(DocumentChunk.document_id == doc.id, DocumentChunk.parser_version.in_([PARSER_VERSION, OCR_VERSION])).order_by(DocumentChunk.seq)
     ).all()
     return [ChunkView(id=str(c.id), seq=c.seq, text=c.text, page=c.page, row=c.row, column=c.column, selector=c.selector, bbox=c.bbox) for c in rows]
 
@@ -107,7 +116,7 @@ def run_pipeline(job_id: uuid.UUID) -> dict:
                 if cached:
                     parsed[d.id] = cached
                     s["records"] += len(cached)
-                    if d.kind == "image":
+                    if d.kind == "image" or (d.kind == "pdf" and all(c.column == "ocr" for c in cached)):
                         needs_ocr.append(d)
                     E("parse", "item", 0.1 + 0.2 * (i + 1) / max(1, len(docs)), f"{d.filename}: {len(cached)} chunks (cached, {PARSER_VERSION})",
                          {"document_id": str(d.id), "chunks": len(cached), "cached": True})
@@ -140,17 +149,46 @@ def run_pipeline(job_id: uuid.UUID) -> dict:
             E("parse", "partial" if s["errors"] else "succeeded", 0.3, f"{s['records']} chunks, {s['errors']} error(s)", {"records": s["records"], "errors": s["errors"]})
         check_cancel(job_id)
 
-        # ---------------- OCR (honest: no OCR engine installed)
+        # ---------------- OCR (local rapidocr-onnxruntime in the sandboxed parser worker; no external service)
         with StageTimer(stats, "ocr") as s:
-            if needs_ocr:
-                s["status"] = "skipped"
-                s["records"] = 0
-                s["skipped_documents"] = len(needs_ocr)
-                E("ocr", "skipped", 0.33, f"OCR not available on this deployment; {len(needs_ocr)} image/scanned document(s) used by filename only",
-                     {"documents": [str(d.id) for d in needs_ocr], "reason": "no OCR provider installed"})
-            else:
+            if not needs_ocr:
                 s["status"] = "skipped"
                 E("ocr", "skipped", 0.33, "No document needs OCR")
+            elif not ocr_available():
+                s["status"] = "skipped"
+                s["skipped_documents"] = len(needs_ocr)
+                E("ocr", "skipped", 0.33, f"OCR engine not installed; {len(needs_ocr)} image/scanned document(s) used by filename only",
+                  {"documents": [str(d.id) for d in needs_ocr], "reason": "rapidocr-onnxruntime not installed"})
+            else:
+                E("ocr", "running", 0.31, f"OCR on {len(needs_ocr)} image/scanned document(s) with {OCR_ENGINE} (runs locally)")
+                for i, d in enumerate(needs_ocr):
+                    prog = 0.31 + 0.03 * (i + 1) / len(needs_ocr)
+                    have = db.scalar(select(func.count(DocumentChunk.id)).where(DocumentChunk.document_id == d.id, DocumentChunk.parser_version == OCR_VERSION))
+                    if have:
+                        s["records"] += have
+                        E("ocr", "item", prog, f"{d.filename}: {have} OCR line(s) (cached, {OCR_VERSION})", {"document_id": str(d.id), "lines": have, "cached": True})
+                        continue
+                    t0 = time.perf_counter()
+                    try:
+                        out = parse_file(f"ocr-{d.kind}", str(store().path(d.object_key)), d.filename)
+                    except ParseError as e:
+                        s["errors"] += 1
+                        E("ocr", "error", prog, f"{d.filename}: OCR failed ({e})", {"document_id": str(d.id), "error": str(e)})
+                        continue
+                    base = (db.scalar(select(func.max(DocumentChunk.seq)).where(DocumentChunk.document_id == d.id)) or -1) + 1
+                    for j, c in enumerate(out["chunks"]):
+                        db.add(DocumentChunk(document_id=d.id, workspace_id=ws_id, seq=base + j, page=c.get("page"), row=None, column="ocr",
+                                             selector=c["selector"], text=c["text"], bbox=c.get("bbox"), parser_version=OCR_VERSION))
+                    if d.kind == "pdf" and out.get("page_count"):
+                        d.page_count = out["page_count"]
+                    db.commit()
+                    parsed[d.id] = _chunk_views(db, d)
+                    s["records"] += len(out["chunks"])
+                    E("ocr", "item", prog, f"{d.filename}: {len(out['chunks'])} OCR line(s) in {round((time.perf_counter() - t0) * 1000)} ms",
+                      {"document_id": str(d.id), "lines": len(out["chunks"]), "cached": False, "engine": OCR_ENGINE,
+                       "sample": [{"text": c["text"], "confidence": c.get("confidence"), "bbox": c.get("bbox")} for c in out["chunks"][:3]]})
+                s["status"] = "partial" if s["errors"] else "succeeded"
+                E("ocr", s["status"], 0.34, f"{s['records']} OCR line(s), {s['errors']} error(s)", {"records": s["records"], "errors": s["errors"]})
         check_cancel(job_id)
 
         # ---------------- extraction
@@ -199,7 +237,7 @@ def run_pipeline(job_id: uuid.UUID) -> dict:
                 except Exception as e:  # provider failures never break the deterministic result
                     llm_info = {"used": False, "error": f"{type(e).__name__}: {str(e)[:160]}"}
                 E("extract", "item", 0.55, "LLM hard-case extraction: " + (
-                    f"{llm_info.get('accepted', 0)} accepted, {llm_info.get('rejected', 0)} rejected (quote/source checks)" if llm_info.get("used")
+                    f"{llm_info.get('accepted', 0)} accepted, {llm_info.get('rejected', 0)} rejected (quote/source checks); answered by {llm_info.get('answered_by')} provider, model reported: {llm_info.get('model')}" if llm_info.get("used")
                     else llm_info.get("error") or llm_info.get("skipped") or "skipped"), {"llm": llm_info})
             else:
                 E("extract", "item", 0.55, "LLM hard-case extraction skipped (external model access is off for this workspace or AI disabled)", {"llm": {"used": False}})

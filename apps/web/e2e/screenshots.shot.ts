@@ -20,7 +20,8 @@ async function prepare(page: Page) {
   }
   const prods = (await (await page.request.get("/api/v1/products")).json()).items;
   const p100 = prods.find((p: any) => p.sku === "P-100");
-  return { jobId: r.job_id as string, p100: p100.id as string };
+  const f300 = prods.find((p: any) => p.sku === "F-300");
+  return { jobId: r.job_id as string, p100: p100.id as string, f300: f300.id as string };
 }
 
 test("screenshots of every main route", async ({ browser }) => {
@@ -73,6 +74,21 @@ test("screenshots of every main route", async ({ browser }) => {
     await shot("product-pdf");
     await page.getByTestId("candidate").filter({ hasText: "northbridge-price-list.csv" }).getByRole("button", { name: /Show source/ }).click();
     await shot("product-csv");
+
+    await page.goto(`/products/${ids.f300}?field=mass`);
+    await page.getByTestId("candidate").filter({ hasText: "inspection-scan.pdf" }).getByRole("button", { name: /Show source/ }).click();
+    await expect(page.getByTestId("pdf-highlight")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("ocr-note")).toBeVisible();
+    await shot("product-ocr");
+
+    await page.goto("/graph");
+    await page.getByRole("button", { name: "Open command drawer" }).click();
+    await page.getByLabel("Command", { exact: true }).fill("Which fields still disagree between sources?");
+    await page.getByRole("button", { name: "Send command" }).click();
+    await expect(page.getByTestId("command-note")).toBeVisible({ timeout: 40_000 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `${OUT}/command-drawer-${s.name}.png` });
+    await page.keyboard.press("Escape");
 
     await page.goto("/compliance");
     await expect(page.getByText("Ready means reviewed.")).toBeVisible();

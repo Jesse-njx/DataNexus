@@ -38,6 +38,7 @@ DataNexus/
 | `services/exports.py` | Builds CSV, JSON and ZIP exports (details below). |
 | `services/command.py` | Command drawer: read-only tools over the database. Uses the LLM only when it is allowed; otherwise a rule-based parser, clearly labelled. |
 | `jobs/executor.py` | Bounded in-process `ThreadPoolExecutor` with the `queued → running → succeeded/failed/cancelled` state machine (details below). |
+| `providers/ai.py` (chain) | `FallbackChainProvider`: primary → fallback once (on timeout, connection error, 5xx/429 after retries, or 402) → caller's deterministic or rule path. `AIResult.provider` and `.model` (as returned by the provider) are recorded in responses, audit and pipeline events. |
 | `providers/ai.py` | OpenAI-compatible adapter (details below). |
 | `errors.py` | RFC 9457 Problem Details for every error, including `request_id`. |
 | `main.py` | JSON logs, request-ID middleware, security headers (CSP, nosniff, frame-ancestors, Referrer-Policy) and a CSRF guard. The guard requires an allow-listed `Origin` (when present) and `X-Requested-With: DataNexus` on unsafe methods. Startup runs the idempotent seed and recovers interrupted jobs. |
@@ -67,6 +68,11 @@ DataNexus/
 ### Pipeline stages (`pipeline.py`)
 
 The stages are intake → parse → ocr → extract → resolve → validate → review → export.
+
+The ocr stage covers images and PDFs without a text layer:
+- It runs `rapidocr-onnxruntime` inside the same sandboxed worker (`ocr-image` / `ocr-pdf`).
+- Scanned PDFs are rendered at 2× with pypdfium2, and boxes are mapped back to PDF points.
+- Chunks are stored with `column="ocr"`, `parser_version=dn-ocr@1.0+…` and a bbox.
 
 - Each stage writes `job_events` with a monotonic `progress` value.
 - The session commits before every emit, because SQLite allows only one writer.

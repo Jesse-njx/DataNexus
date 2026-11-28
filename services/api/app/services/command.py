@@ -125,7 +125,7 @@ def rule_command(message: str, summary: dict, product_id: str | None = None):
 def run_command(db: Session, ws_id, message: str, product_id: str | None, allow_llm: bool, rules_note: str | None = None) -> dict:
     """`rules_note` explains why the LLM was not used (setting off, AI disabled, budget) so the UI never answers silently."""
     summary = workspace_summary(db, ws_id)
-    mode, note = "rules", rules_note
+    mode, note, attempts = "rules", rules_note, []
     if allow_llm:
         try:
             import json
@@ -151,11 +151,26 @@ def run_command(db: Session, ws_id, message: str, product_id: str | None, allow_
                     text, actions, refs = f"Opening {page}.", [{"type": "navigate", "label": f"Open {page}", "route": f"/{page}"}], []
                 else:
                     text, actions, refs = rule_command(message, summary, product_id)
-                return {"text": text, "mode": "llm", "model": res.model, "tool": name, "actions": actions, "references": refs}
+                return {"text": text, "mode": "llm", "provider": res.provider, "model": res.model, "tool": name, "actions": actions,
+                        "references": refs, "note": _fallback_note(res), "attempts": res.attempts}
             if res.content:
-                return {"text": res.content.strip()[:600], "mode": "llm", "model": res.model, "tool": None, "actions": [], "references": []}
-            note = "External model returned no usable answer; answered with rule-based commands."
+                return {"text": res.content.strip()[:600], "mode": "llm", "provider": res.provider, "model": res.model, "tool": None,
+                        "actions": [], "references": [], "note": _fallback_note(res), "attempts": res.attempts}
+            note = f"External model ({res.model}) returned no usable answer; answered with rule-based commands."
+            attempts = res.attempts
         except (AIUnavailable, AIError) as e:
-            note = f"External model unavailable ({e}); answered with rule-based commands."
+            attempts = getattr(e, "attempts", None) or [{"provider": "primary", "ok": False, "error": str(e)}]
+            if len(attempts) > 1:
+                note = (f"Primary model failed ({attempts[0]['error']}); fallback model failed ({attempts[1]['error']}); "
+                        "answered with rule-based commands.")
+            else:
+                note = f"External model unavailable ({e}); answered with rule-based commands."
     text, actions, refs = rule_command(message, summary, product_id)
-    return {"text": text, "mode": mode, "note": note, "actions": actions, "references": refs}
+    return {"text": text, "mode": mode, "provider": "rules", "model": None, "note": note, "actions": actions, "references": refs,
+            "attempts": attempts}
+
+
+def _fallback_note(res) -> str | None:
+    if res.provider != "fallback":
+        return None
+    return f"Primary model failed ({res.attempts[0].get('error')}); answered by the fallback provider (model reported: {res.model})."

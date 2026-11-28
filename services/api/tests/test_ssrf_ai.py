@@ -312,3 +312,145 @@ def test_rule_fallback_field_phrasings(demo):
     assert r["actions"][0]["route"] == f"/products/{prods['V-200']['id']}?field=mass"
     r = c.post("/api/v1/ai/command", json={"message": "show me the material evidence"}).json()
     assert r["actions"][0]["route"] == f"/products/{prods['P-100']['id']}?field=materials"
+
+
+def chain(primary_handler, fallback_handler):
+    p = provider_with(primary_handler)
+    f = ai.OpenAICompatProvider("https://fallback.invalid/v1", "fallback-key", "fallback-requested", transport=httpx.MockTransport(fallback_handler),
+                                role="fallback")
+    f.sleep = lambda s: None
+    return ai.FallbackChainProvider(p, f)
+
+
+def _tool_reply(model):
+    def h(req):
+        return httpx.Response(200, json={"model": model, "choices": [{"message": {"tool_calls": [
+            {"id": "1", "function": {"name": "show_unresolved_fields", "arguments": "{}"}}]}}]})
+    return h
+
+
+def _live(st, monkeypatch, c):
+    monkeypatch.setattr(st, "ai_mode", "live")
+    monkeypatch.setattr(st, "ai_api_key", "k")
+    monkeypatch.setattr(st, "ai_base_url", "https://ai.invalid/v1")
+    monkeypatch.setattr(st, "ai_model", "m")
+    c.put("/api/v1/workspace/settings", json={"language": "en", "allow_external_model": True})
+
+
+def test_chain_primary_timeout_uses_fallback_and_reports_returned_model(demo, monkeypatch):
+    c, _, _ = demo
+    from app.config import get_settings
+
+    _live(get_settings(), monkeypatch, c)
+
+    def timeout(req):
+        raise httpx.ReadTimeout("t", request=req)
+
+    ai.set_provider(chain(timeout, _tool_reply("model-actually-served")))
+    try:
+        r = c.post("/api/v1/ai/command", json={"message": "Show unresolved fields"}).json()
+        assert r["mode"] == "llm" and r["provider"] == "fallback" and r["model"] == "model-actually-served"
+        assert "timed out" in r["note"] and "fallback" in r["note"]
+        assert [a["provider"] for a in r["attempts"]] == ["primary", "fallback"] and r["attempts"][1]["requested_model"] == "fallback-requested"
+        log = c.get("/api/v1/audit").json()["items"][0]
+        assert log["action"] == "ai.command" and log["details"]["answered_by"] == "fallback"
+        assert log["details"]["model_reported"] == "model-actually-served" and "fallback-key" not in str(log)
+    finally:
+        ai.set_provider(None)
+        c.put("/api/v1/workspace/settings", json={"language": "en", "allow_external_model": False})
+
+
+def test_chain_primary_ok_never_calls_fallback(demo, monkeypatch):
+    c, _, _ = demo
+    from app.config import get_settings
+
+    _live(get_settings(), monkeypatch, c)
+    calls = []
+
+    def fb(req):
+        calls.append(1)
+        return httpx.Response(500)
+
+    ai.set_provider(chain(_tool_reply("primary-served"), fb))
+    try:
+        r = c.post("/api/v1/ai/command", json={"message": "Show unresolved fields"}).json()
+        assert r["provider"] == "primary" and r["model"] == "primary-served" and r["note"] is None and calls == []
+    finally:
+        ai.set_provider(None)
+        c.put("/api/v1/workspace/settings", json={"language": "en", "allow_external_model": False})
+
+
+def test_chain_both_fail_fallback_402_goes_to_rules_quickly(demo, monkeypatch):
+    c, prods, _ = demo
+    from app.config import get_settings
+
+    _live(get_settings(), monkeypatch, c)
+    fb_calls = []
+
+    def primary_503(req):
+        return httpx.Response(503)
+
+    def fallback_402(req):
+        fb_calls.append(1)
+        return httpx.Response(402, json={"error": "insufficient credit"})
+
+    ai.set_provider(chain(primary_503, fallback_402))
+    try:
+        r = c.post("/api/v1/ai/command", json={"message": "Open SKU P-100"}).json()
+        assert r["mode"] == "rules" and r["provider"] == "rules" and r["model"] is None
+        assert "HTTP 503" in r["note"] and "HTTP 402" in r["note"] and "rule-based" in r["note"]
+        assert len(fb_calls) == 1  # 402 is not retried
+        assert r["actions"][0]["route"] == f"/products/{prods['P-100']['id']}"
+        log = c.get("/api/v1/audit").json()["items"][0]
+        assert log["details"]["answered_by"] == "rules" and [a["ok"] for a in log["details"]["attempts"]] == [False, False]
+    finally:
+        ai.set_provider(None)
+        c.put("/api/v1/workspace/settings", json={"language": "en", "allow_external_model": False})
+
+
+def test_chain_does_not_fall_back_on_rejected_request():
+    calls = []
+
+    def bad(req):
+        return httpx.Response(400)
+
+    def fb(req):
+        calls.append(1)
+        return _tool_reply("x")(req)
+
+    with pytest.raises(ai.AIError):
+        chain(bad, fb).generate([{"role": "user", "content": "x"}])
+    assert calls == []
+
+
+def test_extraction_records_fallback_provider(demo, monkeypatch):
+    """Hard-case extraction goes through the same chain and records which provider/model answered."""
+    from app.services import llm_extract
+
+    def timeout(req):
+        raise httpx.ConnectError("down", request=req)
+
+    def fb(req):
+        return httpx.Response(200, json={"model": "served-by-fallback", "choices": [{"message": {"tool_calls": [
+            {"id": "1", "function": {"name": "record_field_candidates", "arguments": "{\"candidates\": []}"}}]}}]})
+
+    monkeypatch.setattr(llm_extract, "get_provider", lambda: chain(timeout, fb))
+    from app.services.extraction import ChunkView
+    from app.db import SessionLocal
+    from app.models import Document, Workspace
+    from sqlalchemy import select
+
+    db = SessionLocal()
+    try:
+        ws = db.scalar(select(Workspace).where(Workspace.slug == "northbridge-demo"))
+        d = db.scalar(select(Document).where(Document.workspace_id == ws.id, Document.kind == "html"))
+        ch = db.execute(select(__import__("app.models", fromlist=["DocumentChunk"]).DocumentChunk).where(
+            __import__("app.models", fromlist=["DocumentChunk"]).DocumentChunk.document_id == d.id)).scalars().all()
+        # real chunk id (cache rows reference it); prose text supplied directly so the test does not depend on fixture wording
+        view = ChunkView(id=str(ch[0].id), seq=ch[0].seq, text="P-100 is an end-suction centrifugal pump intended for clean water transfer.",
+                         selector=ch[0].selector)
+        accepted, info = llm_extract.llm_extract_candidates(db, ws.id, [d], {d.id: [view]}, ["P-100"])
+        assert info["used"] is True and info["answered_by"] == "fallback" and info["model"] == "served-by-fallback"
+        db.rollback()
+    finally:
+        db.close()

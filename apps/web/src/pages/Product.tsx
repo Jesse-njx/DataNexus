@@ -265,6 +265,8 @@ export default function Product() {
                   <button className="btn-primary mt-2 w-full" disabled={busy || reason.trim().length < 5 || (mode === "candidate" ? !candId : !manual.trim())} onClick={submit} data-testid="confirm-review">
                     {busy ? "Saving…" : `Confirm ${fieldPath} as reviewed`}
                   </button>
+                  {!busy && (mode === "candidate" ? !candId : !manual.trim()) && <p className="mt-1 text-[11px] text-amber">{mode === "candidate" ? "Pick a source value above (or enter a corrected value)." : "Enter the corrected value."}</p>}
+                  {!busy && (mode === "candidate" ? !!candId : !!manual.trim()) && reason.trim().length < 5 && <p className="mt-1 text-[11px] text-amber">Write a reason (at least 5 characters) to confirm.</p>}
                   <p className="mt-1 text-[11px] text-ink-faint">Creates revision v{p.version + 1}; original candidates and evidence are never modified.</p>
                 </div>
               ) : (

@@ -8,6 +8,19 @@ const ev = (stage: string, status: string, data: Record<string, any> = {}, ms = 
 });
 
 describe("reduceEvents", () => {
+  it("records OCR line counts per document from the ocr stage", () => {
+    const r = reduceEvents([
+      ev("parse", "item", { document_id: "s1", filename: "scan.pdf", kind: "pdf", chunks: 0 }),
+      ev("ocr", "item", { document_id: "s1", lines: 7, engine: "rapidocr-onnxruntime@1.4.4" }),
+      ev("ocr", "succeeded", { records: 7 }),
+    ]);
+    const d = r.docs.find((x) => x.id === "s1")!;
+    expect(d.chunks).toBe(0);
+    expect(d.ocrLines).toBe(7);
+    expect(d.reached).toBe("ocr");
+    expect(r.stages.ocr.status).toBe("succeeded");
+  });
+
   it("derives stage status, records and durations only from events", () => {
     const r = reduceEvents([
       ev("job", "running"),

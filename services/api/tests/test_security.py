@@ -180,7 +180,8 @@ def test_health_ready_capabilities(client):
     assert client.get("/healthz").json()["status"] == "ok"
     assert client.get("/readyz").json()["checks"]["database"] == "ok"
     cap = client.get("/api/v1/capabilities").json()
-    assert cap["ocr"]["available"] is False and "api_key" not in str(cap).lower()
+    assert cap["ocr"]["available"] is True and cap["ocr"]["engine"].startswith("rapidocr") and "api_key" not in str(cap).lower()
+    assert cap["ai"]["fallback_provider"]["configured"] is False
 
 
 def test_file_download_headers_and_missing_object_is_404(fresh):

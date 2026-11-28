@@ -6,6 +6,7 @@ illustrative renders drawn with Pillow (not product photos). Deliberate data-qua
   * V-200 mass:     HTML + PDF say 2.4 kg, CSV says 3.1 kg                -> conflict
   * F-300 has no country of origin in any source                           -> missing (must stay null)
   * social-committee-newsletter.docx is unrelated to products              -> irrelevant
+  * northbridge-F-300-inspection-scan.pdf is an image-only (scanned) page  -> text only via OCR
 Run:  services/api/.venv/bin/python fixtures/generate_demo.py
 """
 from __future__ import annotations
@@ -219,6 +220,45 @@ def _valve(d, W, H):
         d.rectangle([x, 340, x + 40, 500], fill=dark, outline=hi, width=2)
 
 
+SCAN_LINES = [
+    ("Northbridge Fluid Systems", 40),
+    ("Goods Inspection Record - scanned copy (SYNTHETIC DEMO DATA)", 26),
+    ("", 20),
+    ("SKU: F-300", 36),
+    ("Body material: Ductile iron ASTM A536", 36),
+    ("Net weight: 0.45 kg", 36),
+    ("Inspected by: QA desk 2", 36),
+]
+
+
+def write_scan():
+    """A raster-only PDF (no text layer), like a phone/flatbed scan: slight skew and speckle noise."""
+    import random
+
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+    rnd = random.Random(7)  # deterministic noise
+    W, H = 1275, 1650  # US Letter at 150 dpi
+    img = Image.new("L", (W, H), 246)
+    d = ImageDraw.Draw(img)
+    y = 150
+    for text, size in SCAN_LINES:
+        try:
+            font = ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", size)
+        except OSError:
+            font = ImageFont.load_default()
+        if text:
+            d.text((130, y), text, fill=28, font=font)
+        y += int(size * 1.9)
+    d.text((130, H - 140), "Fictional manufacturer generated for a hackathon demo.", fill=90,
+           font=ImageFont.truetype("/System/Library/Fonts/Supplemental/Arial.ttf", 20) if Path("/System/Library/Fonts/Supplemental/Arial.ttf").exists() else None)
+    px = img.load()
+    for _ in range(9000):
+        px[rnd.randrange(W), rnd.randrange(H)] = rnd.choice((150, 190, 210))
+    img = img.rotate(0.7, resample=Image.BICUBIC, fillcolor=246).filter(ImageFilter.GaussianBlur(0.4))
+    img.convert("RGB").save(OUT / "northbridge-F-300-inspection-scan.pdf", format="PDF", resolution=150.0)
+
+
 def write_images():
     _render("P-100_pump_illustrative.png", _pump, "P-100 Centrifugal Pump - Northbridge Fluid Systems (synthetic)")
     _render("V-200_ball_valve_illustrative.png", _valve, "V-200 Two-Piece Ball Valve - Northbridge Fluid Systems (synthetic)")
@@ -231,6 +271,7 @@ def main():
     write_pdf()
     write_docx()
     write_images()
+    write_scan()
     for p in sorted(OUT.iterdir()):
         print(f"{p.name}\t{p.stat().st_size} bytes")
 

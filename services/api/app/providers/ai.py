@@ -36,7 +36,9 @@ class AIResult:
     content: str | None
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     usage: dict[str, Any] = field(default_factory=dict)
-    model: str = ""
+    model: str = ""  # the model id the provider *returned*, not the one requested
+    provider: str = "primary"  # "primary" | "fallback"
+    attempts: list[dict[str, Any]] = field(default_factory=list)  # [{"provider", "requested_model", "ok", "error"}]
 
 
 class Provider:
@@ -60,7 +62,8 @@ class DisabledProvider(Provider):
 class OpenAICompatProvider(Provider):
     name = "openai-compatible"
 
-    def __init__(self, base_url: str, api_key: str, model: str, transport: httpx.BaseTransport | None = None):
+    def __init__(self, base_url: str, api_key: str, model: str, transport: httpx.BaseTransport | None = None, role: str = "primary"):
+        self.role = role
         self.base_url = base_url.rstrip("/")
         self._key = api_key
         self.model = model
@@ -128,6 +131,9 @@ class OpenAICompatProvider(Provider):
                     self.sleep(delay + random.uniform(0, 0.4))
                     attempt += 1
                     continue
+                if r.status_code == 402:  # no credit on this key: fail fast and quietly (no retry), let the caller fall back
+                    self._record(False)
+                    raise AIUnavailable("AI provider requires payment (HTTP 402).")
                 if r.status_code >= 400:
                     self._record(False)
                     raise AIError(f"AI provider rejected the request (HTTP {r.status_code}).")
@@ -145,9 +151,37 @@ class OpenAICompatProvider(Provider):
                 calls.append({"id": tc.get("id"), "name": fn.get("name"), "arguments": args})
             usage = data.get("usage") or {}
             log.info("ai call ok", extra={"provider_status": r.status_code, "usage": usage})
-            return AIResult(content=msg.get("content"), tool_calls=calls, usage=usage, model=data.get("model") or self.model)
+            return AIResult(content=msg.get("content"), tool_calls=calls, usage=usage, model=data.get("model") or self.model, provider=self.role,
+                            attempts=[{"provider": self.role, "requested_model": self.model, "ok": True}])
         finally:
             self._sem.release()
+
+
+class FallbackChainProvider(Provider):
+    """Primary first; on AIUnavailable (timeout, connection error, 5xx/429 after retries, 402, open circuit) the fallback is
+    tried exactly once. AIError (a request the provider rejected, e.g. 400) is not retried elsewhere. If both fail the caller
+    receives AIUnavailable and uses its deterministic/rule path. Each AIResult says which provider and model answered."""
+
+    name = "fallback-chain"
+
+    def __init__(self, primary: Provider, fallback: Provider):
+        self.primary, self.fallback = primary, fallback
+
+    def generate(self, messages, tools=None, schema=None, timeout=None, max_tokens=None, retries: int = 2) -> AIResult:
+        try:
+            return self.primary.generate(messages, tools=tools, schema=schema, timeout=timeout, max_tokens=max_tokens, retries=retries)
+        except AIUnavailable as e1:
+            first = {"provider": "primary", "requested_model": getattr(self.primary, "model", None), "ok": False, "error": str(e1)}
+            log.info("primary AI provider failed; trying fallback", extra={"reason": str(e1)})
+            try:
+                res = self.fallback.generate(messages, tools=tools, schema=schema, timeout=timeout, max_tokens=max_tokens, retries=retries)
+            except (AIUnavailable, AIError) as e2:
+                err = AIUnavailable(f"primary: {e1} fallback: {e2}")
+                err.attempts = [first, {"provider": "fallback", "requested_model": getattr(self.fallback, "model", None), "ok": False, "error": str(e2)}]
+                raise err
+            res.provider = "fallback"
+            res.attempts = [first] + [{**a, "provider": "fallback"} for a in res.attempts]
+            return res
 
 
 _provider: Provider | None = None
@@ -157,7 +191,13 @@ def get_provider() -> Provider:
     global _provider
     if _provider is None:
         st = get_settings()
-        _provider = OpenAICompatProvider(st.ai_base_url, st.ai_api_key, st.ai_model) if st.ai_live else DisabledProvider()
+        if not st.ai_live:
+            _provider = DisabledProvider()
+        else:
+            _provider = OpenAICompatProvider(st.ai_base_url, st.ai_api_key, st.ai_model)
+            if st.ai_fallback_configured:
+                _provider = FallbackChainProvider(
+                    _provider, OpenAICompatProvider(st.ai_fallback_base_url, st.ai_fallback_api_key, st.ai_fallback_model, role="fallback"))
     return _provider
 
 

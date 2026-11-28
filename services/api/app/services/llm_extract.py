@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Document, LlmChunkCache
-from ..providers.ai import PROMPT_VERSION, AIUnavailable, get_provider
+from ..providers.ai import PROMPT_VERSION, AIError, AIUnavailable, get_provider
 from .extraction import FIELD_PATHS, ChunkView, RawCandidate, normalize_field, verify_quote
 from .normalize import find_skus, normalize_sku
 
@@ -121,8 +121,8 @@ def llm_extract_candidates(db: Session, ws_id, docs: list[Document], parsed: dic
             [{"role": "system", "content": SYSTEM}, {"role": "user", "content": f"Allowed field_path values: {', '.join(LLM_FIELDS)}\n\n{excerpts}"}],
             tools=[TOOL], max_tokens=2000,
         )
-    except AIUnavailable as e:
-        return [], {"used": False, "skipped": f"AI unavailable: {e}"}
+    except (AIUnavailable, AIError) as e:
+        return [], {"used": False, "skipped": f"AI unavailable: {e}", "attempts": getattr(e, "attempts", None)}
     raw: list = []
     for tc in res.tool_calls:
         if tc.get("name") == "record_field_candidates":
@@ -132,5 +132,5 @@ def llm_extract_candidates(db: Session, ws_id, docs: list[Document], parsed: dic
         db.add(LlmChunkCache(workspace_id=ws_id, chunk_id=uuid.UUID(cid), model=res.model or "llm", prompt_version=PROMPT_VERSION,
                              accepted=sum(1 for _, c in accepted if c.chunk.id == cid)))
     db.flush()
-    return accepted, {"used": True, "model": res.model, "prompt_version": PROMPT_VERSION, "chunks_sent": len(pool),
+    return accepted, {"used": True, "model": res.model, "answered_by": res.provider, "attempts": res.attempts, "prompt_version": PROMPT_VERSION, "chunks_sent": len(pool),
                       "accepted": len(accepted), "rejected": len(rejected), "rejections": rejected[:20], "usage": res.usage}

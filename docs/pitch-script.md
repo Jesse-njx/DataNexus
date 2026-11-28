@@ -1,6 +1,6 @@
 # DataNexus — Pitch and Demo Video Script
 
-Status: DRAFT written before the build was audited. Every product claim below must be re-checked against the shipped build (see "Confirm before recording"). Deck: https://claude.ai/artifact/FCGod94qiUGni3pEyXD7mz
+Status: reconciled with the audited build on 2026-11-28 (see "Audit result"). Deck: https://claude.ai/artifact/FCGod94qiUGni3pEyXD7mz
 
 Track 2, "Your Data, Working for You". Format assumed from the event site: 2 min live pitch + 3 min Q&A; YouTube demo video of about 2 min (aim for 1:55).
 
@@ -24,7 +24,7 @@ Track 2, "Your Data, Working for You". Format assumed from the event site: 2 min
 
 ### Live demo — 60 seconds
 
-1. Click "Load Demo Dataset". "A web page, a PDF spec sheet, a spreadsheet and a photo."
+1. Click "Load Demo Dataset". "A web page, a PDF spec sheet, a spreadsheet, photos and a scanned inspection record."
 2. Pipeline runs. "Each stage is a real job event from the server."
 3. Open the product with the conflict. "The PDF says one material, the spreadsheet another. We keep both."
 4. Click the material field. "It jumps to the page and row the value came from."
@@ -54,7 +54,7 @@ Also capture one still of the evidence review screen for the deck's demo slide.
 |---|---|
 | Who exactly is this for? | The person at a small Canadian manufacturer who keeps product data and prepares export paperwork, and the reviewer who signs it off. |
 | Which part did you build this weekend? | All of it: parsers, extraction, review, rule engine, exports and interface, written with AI coding agents. The sample catalogue is synthetic and labelled. |
-| What breaks first at scale? | Layout variety. Every supplier formats spec sheets differently, and scanned PDFs need OCR we have not added. |
+| What breaks first at scale? | Layout variety. Every supplier formats spec sheets differently, and our local OCR has only been tested on clean printed scans. |
 | Does the AI make things up? | Rules extract first. Any value whose quote is not found in the source is rejected, and a missing value stays empty. |
 | Are these real tariff codes? | No. Candidates are demo-schema IDs marked proposed. Inventing a code that looks official would be worse than showing none. |
 | Does this make me compliant? | No. It prepares reviewable data. A person signs off, and unreviewed records cannot be exported as ready. |
@@ -62,7 +62,7 @@ Also capture one still of the evidence review screen for the deck's demo slide.
 | Can you import from a URL? | Yes, one public page at a time. The fetcher allows only http/https on ports 80/443, resolves DNS and blocks private, loopback and metadata addresses, pins the connection IP, and re-checks every redirect. |
 | Why did the assistant answer with "rules"? | External model access is off per workspace by default, because the summary it sees contains product data. An Owner switches it on in Ingestion settings. Switch it on before the pitch if you want GLM to answer. |
 
-Volunteer one weakness before being asked: no OCR, so scanned sheets are not read.
+Volunteer one weakness before being asked: OCR is local and only tested on clean printed scans; a low-confidence line is dropped rather than guessed.
 
 ## Submission text (draft)
 
@@ -72,7 +72,7 @@ Volunteer one weakness before being asked: no OCR, so scanned sheets are not rea
 
 ## Audit result (2026-11-28)
 
-Reproduced by the auditing session: 67 backend tests, 9 unit tests, typecheck and the end-to-end demo test pass; a second tenant gets 404 on this tenant's product; a live GLM-5.3 command returned a real tool call in under 2 s and refused a "mark everything approved" injection. Not verified: Docker/Postgres path, voice input, OCR (absent).
+Reproduced by the auditing session: 81 backend tests, 10 unit tests, typecheck and the end-to-end demo test pass; local OCR (rapidocr-onnxruntime) reads the scanned F-300 inspection record and links each value to its line on the scan; a second tenant gets 404 on this tenant's product; a live GLM-5.3 command returned a real tool call in under 2 s and refused a "mark everything approved" injection. Not verified: Docker/Postgres path, voice input, OCR on real-world scans, and any answer from the fallback model (its key returns HTTP 402).
 
 Demo risk: the GLM endpoint stalled twice for 30 s during the audit, then recovered. Keep the 60-second recording ready and do not make the voice command the first thing you show.
 

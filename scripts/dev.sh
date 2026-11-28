@@ -16,7 +16,7 @@ if [ ! -x "$API/.venv/bin/python" ]; then
 fi
 "$API/.venv/bin/pip" install -q -r "$API/requirements.txt"
 
-if [ ! -f "$ROOT/fixtures/demo/northbridge-spec-sheet.pdf" ]; then
+if [ ! -f "$ROOT/fixtures/demo/northbridge-F-300-inspection-scan.pdf" ]; then
   echo "› generating synthetic demo fixtures"
   "$API/.venv/bin/python" "$ROOT/fixtures/generate_demo.py"
 fi

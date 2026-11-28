@@ -12,6 +12,7 @@ pypdf==7.2.0
 pytest==9.2.0
 python-docx==1.2.0
 python-multipart==0.0.34
+rapidocr-onnxruntime==1.4.4
 reportlab==5.1.2
 SQLAlchemy==2.1.9
 uvicorn[standard]==0.54.0

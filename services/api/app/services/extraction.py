@@ -54,10 +54,14 @@ LABELS: list[tuple[re.Pattern, str]] = [
     (re.compile(r"^(application|intended use|service|typical use)$", re.I), "intended_use"),
 ]
 
+# OCR engines often drop the space between words ("Netweight"); a space-free variant of each label pattern is
+# used only for OCR text (see map_label(..., ocr=True)) so typed sources keep the strict patterns.
+LABELS_SQUASHED = [(re.compile(rx.pattern.replace("[- ]", "-?").replace(" ", ""), re.I), fp) for rx, fp in LABELS]
+
 UNIT_SUFFIX = re.compile(r"[\s_(\[]+(mm|cm|m|in|inch|inches|kg|g|lb|lbs)[)\]]?\s*$", re.I)
 
 
-def map_label(label: str) -> tuple[str | None, str | None]:
+def map_label(label: str, ocr: bool = False) -> tuple[str | None, str | None]:
     """Map a header/label to (field_path, unit hinted by the label)."""
     lab = re.sub(r"\s+", " ", label.replace("_", " ")).strip().rstrip(":").strip()
     unit = None
@@ -68,6 +72,11 @@ def map_label(label: str) -> tuple[str | None, str | None]:
     for rx, fp in LABELS:
         if rx.match(lab):
             return fp, unit
+    if ocr:
+        squashed = lab.replace(" ", "")
+        for rx, fp in LABELS_SQUASHED:
+            if rx.match(squashed):
+                return fp, unit
     return None, None
 
 
@@ -196,7 +205,8 @@ def extract_html(chunks: list[ChunkView]) -> tuple[list[RawCandidate], dict]:
 KV_LINE = re.compile(r"^(?P<label>[A-Za-z][A-Za-z /()\-]{1,40}?)\s*:\s*(?P<value>.+)$")
 
 
-def extract_pdf(chunks: list[ChunkView]) -> tuple[list[RawCandidate], dict]:
+def extract_pdf(chunks: list[ChunkView], default_sku: str | None = None) -> tuple[list[RawCandidate], dict]:
+    """Key/value lines from a PDF text layer or from OCR line chunks (column == "ocr")."""
     out: list[RawCandidate] = []
     current: dict[int, str | None] = {}
     for ch in chunks:
@@ -204,17 +214,18 @@ def extract_pdf(chunks: list[ChunkView]) -> tuple[list[RawCandidate], dict]:
         m = KV_LINE.match(ch.text)
         if not m:
             continue
-        fp, unit = map_label(m.group("label"))
+        is_ocr = ch.column == "ocr"
+        fp, unit = map_label(m.group("label"), ocr=is_ocr)
         value = m.group("value").strip()
         if fp == "sku":
             skus = find_skus(value)
             current[page] = skus[0] if skus else None
             continue
-        sku = current.get(page)
+        sku = current.get(page) or default_sku
         if not sku or not fp:
             continue
         start = m.start("value")
-        c = _cand(sku, fp, value, ch, start, start + len(value), "rule:pdf-key-value@1", unit)
+        c = _cand(sku, fp, value, ch, start, start + len(value), "rule:ocr-key-value@1" if is_ocr else "rule:pdf-key-value@1", unit)
         if c:
             out.append(c)
     return out, {"skus": sorted({c.sku for c in out})}
@@ -278,8 +289,15 @@ def extract_generic(chunks: list[ChunkView]) -> tuple[list[RawCandidate], dict]:
 
 
 def extract_image(chunks: list[ChunkView]) -> tuple[list[RawCandidate], dict]:
-    skus = find_skus(chunks[0].text) if chunks else []
-    return [], {"skus": skus[:1], "image_for_sku": skus[0] if skus else None}
+    """The image is linked to a SKU from its filename or, when OCR ran, from text printed in the image.
+    OCR lines that look like "Label: value" become candidates with the OCR line as evidence (bbox in image pixels)."""
+    name = [c for c in chunks if c.column == "filename"]
+    ocr = [c for c in chunks if c.column == "ocr"]
+    skus = find_skus(name[0].text) if name else []
+    ocr_skus = [s for c in ocr for s in find_skus(c.text)]
+    sku = (skus or ocr_skus or [None])[0]
+    cands, _ = extract_pdf(ocr, default_sku=sku) if ocr else ([], {})
+    return cands, {"skus": [sku] if sku else [], "image_for_sku": sku, "ocr_lines": len(ocr), "ocr_skus": sorted(set(ocr_skus))}
 
 
 EXTRACTORS = {

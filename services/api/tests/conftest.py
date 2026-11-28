@@ -20,6 +20,9 @@ os.environ.update(
     STORAGE_DIR=f"{_TMP}/objects",
     AI_MODE="disabled",
     AI_API_KEY="",
+    AI_FALLBACK_API_KEY="",
+    AI_FALLBACK_BASE_URL="",
+    AI_FALLBACK_MODEL="",
     WEB_FETCH_MIN_INTERVAL_SECONDS="0",
     LOGIN_RATE_LIMIT_PER_MINUTE="100000",
 )

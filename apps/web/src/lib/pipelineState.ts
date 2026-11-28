@@ -17,6 +17,7 @@ export interface DocView {
   relevance?: string;
   candidates?: number;
   chunks?: number;
+  ocrLines?: number;
   error?: string;
 }
 
@@ -61,6 +62,7 @@ export function reduceEvents(events: JobEvent[]) {
       if (e.data.relevance) d.relevance = e.data.relevance;
       if (typeof e.data.candidates === "number") d.candidates = e.data.candidates;
       if (typeof e.data.chunks === "number") d.chunks = e.data.chunks;
+      if (e.stage === "ocr" && typeof e.data.lines === "number") d.ocrLines = e.data.lines;
       if (e.data.error) d.error = e.data.error;
       docs.set(did, d);
     }

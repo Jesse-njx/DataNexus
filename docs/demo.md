@@ -9,8 +9,8 @@ Every step below runs against the real API and database. The Playwright spec `ap
 | 0 | (Optional) On `/`, click **Owner**. Open the user menu, top right, and choose **Reset demo workspace** → **Reset demo data**. | Empty demo workspace | Deletes only the demo tenant's documents, products, jobs and exports. The other tenant is untouched. |
 | 1 | On `/`, wait about 0.5 s | The SVG ball valve explodes into labelled parts: SKU, Material, Dimensions, Origin | Illustrative SVG; it is labelled as such |
 | 2 | Click **Analyst** (or **Owner**) | Lands on **Ingest** | Real server session: an HttpOnly cookie and a hashed token |
-| 3 | Click **Load demo dataset & run pipeline** | Navigates to **Pipeline** | Six synthetic files go through the normal upload validation, and a job starts |
-| 4 | Watch about 10 s, or click **Skip to end** | The stage nodes light up in order. The sample area shows raw source text with the extracted span highlighted, next to the JSON. Quality counters: conflicts 2, missing required 1. The newsletter is tagged *irrelevant*. OCR says *unavailable*. | Every node, count and duration is replayed from persisted job events (SSE). Nothing is random. |
+| 3 | Click **Load demo dataset & run pipeline** | Navigates to **Pipeline** | Seven synthetic files, including an image-only scan, go through the normal upload validation, and a job starts |
+| 4 | Watch about 10 s, or click **Skip to end** | The stage nodes light up in order. The sample area shows raw source text with the extracted span highlighted, next to the JSON. Quality counters: conflicts 2, missing required 1. The newsletter is tagged *irrelevant*. The OCR stage reads the scanned F-300 inspection record and the text printed on the two renders locally. | Every node, count and duration is replayed from persisted job events (SSE). Nothing is random. |
 | 5 | Click **Continue to product graph** | Overview graph of 3 products, their source documents and the supplier. Red dashed **contradicts** edges go from the issue nodes *Conflict: materials* (P-100) and *Conflict: mass* (V-200). F-300 shows *Missing: country_of_origin*. | Built from database joins |
 | 6 | (Optional) Click the **P-100** chip | Product subgraph. Each conflicting field expands into its evidence nodes, joined by a contradicts edge. | Tick "Show evidence for every field" to expand everything |
 | 7 | In the right-hand list, click **Review →** next to *Conflict: materials* (or click the red edge) | Product page for P-100, `materials` selected, status **Conflict**, readiness shown as e.g. `x/12` | — |
@@ -27,7 +27,8 @@ Every step below runs against the real API and database. The Playwright spec `ap
 
 - "If we can't show where it came from, we don't call it verified." Unreviewed values are labelled *Corroborated* or *Single source*, never *verified*.
 - AI is optional. With `AI_MODE=disabled` the demo is identical, because extraction is deterministic. Documents reach the external model only after an Owner opts in on the Ingest page.
-- Not shown, because it is not implemented: OCR (no engine installed), 3D graph, and real tariff classification.
+- Optional: open F-300 → `mass` → **Show source** on the scan candidate. The scanned page renders with the OCR line boxed, and an amber note says the value was read by OCR.
+- Not shown, because it is not implemented: 3D graph and real tariff classification.
 
 ## Recovery
 

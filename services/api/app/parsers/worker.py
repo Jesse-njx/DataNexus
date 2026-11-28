@@ -222,6 +222,61 @@ def parse_image(path: str, filename: str) -> dict:
     }
 
 
+OCR_ENGINE = "rapidocr-onnxruntime@1.4.4"
+OCR_MIN_CONFIDENCE = 0.6
+OCR_PDF_SCALE = 2.0  # render scanned PDF pages at 144 dpi; boxes are mapped back to PDF points
+
+
+def _ocr_lines(engine, image, page: int, scale: float = 1.0) -> list[dict]:
+    """Run OCR on one page image -> line chunks with an axis-aligned bbox (in page units) and the engine's confidence."""
+    result, _ = engine(image)
+    lines = []
+    for i, (box, text, conf) in enumerate(result or []):
+        text = norm_ws(str(text))
+        if len(text) < 2 or float(conf) < OCR_MIN_CONFIDENCE:
+            continue
+        xs, ys = [float(p[0]) / scale for p in box], [float(p[1]) / scale for p in box]
+        lines.append({"page": page, "row": None, "column": "ocr", "selector": f"ocr:page[{page}]/line[{i + 1}]", "text": text[:MAX_CELL],
+                      "bbox": [round(min(xs), 2), round(min(ys), 2), round(max(xs), 2), round(max(ys), 2)], "confidence": round(float(conf), 3)})
+    # reading order: top-to-bottom, then left-to-right (stable)
+    lines.sort(key=lambda c: (round(c["bbox"][1] / 8), c["bbox"][0]))
+    return lines
+
+
+def ocr_image(path: str) -> dict:
+    import numpy as np
+    from PIL import Image
+    from rapidocr_onnxruntime import RapidOCR
+
+    with Image.open(path) as im:
+        rgb = np.array(im.convert("RGB"))
+        w, h = im.size
+    chunks = _ocr_lines(RapidOCR(), rgb, 1)
+    return {"page_count": 1, "pages": [{"page": 1, "width": w, "height": h}], "chunks": chunks, "engine": OCR_ENGINE}
+
+
+def ocr_pdf(path: str) -> dict:
+    import numpy as np
+    import pypdfium2 as pdfium
+    from rapidocr_onnxruntime import RapidOCR
+
+    engine = RapidOCR()
+    pdf = pdfium.PdfDocument(path)
+    chunks, pages = [], []
+    try:
+        for pno in range(len(pdf)):
+            if pno >= 10:  # bounded work per document
+                break
+            page = pdf[pno]
+            w, h = page.get_size()
+            pages.append({"page": pno + 1, "width": float(w), "height": float(h)})
+            img = page.render(scale=OCR_PDF_SCALE).to_pil().convert("RGB")
+            chunks += _ocr_lines(engine, np.array(img), pno + 1, OCR_PDF_SCALE)
+    finally:
+        pdf.close()
+    return {"page_count": len(pages), "pages": pages, "chunks": chunks, "engine": OCR_ENGINE}
+
+
 def main(argv: list[str]) -> int:
     kind, path = argv[0], argv[1]
     filename = argv[2] if len(argv) > 2 else ""
@@ -238,6 +293,10 @@ def main(argv: list[str]) -> int:
             out = parse_html(path)
         elif kind == "image":
             out = parse_image(path, filename)
+        elif kind == "ocr-image":
+            out = ocr_image(path)
+        elif kind == "ocr-pdf":
+            out = ocr_pdf(path)
         else:
             raise ValueError("unknown kind")
     except Exception as e:  # report a short, path-free message

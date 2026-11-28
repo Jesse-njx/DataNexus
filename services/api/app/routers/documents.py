@@ -100,7 +100,8 @@ def preview(doc_id: str, ctx: Ctx = Depends(current), db: Session = Depends(get_
     if d.kind == "pdf":
         return {**base, "type": "pdf", "file_url": f"/api/v1/documents/{d.id}/file", "chunks": items}
     if d.kind == "image":
-        return {**base, "type": "image", "file_url": f"/api/v1/documents/{d.id}/file", "chunks": items, "ocr": "not available"}
+        ocr_lines = sum(1 for c in items if c["column"] == "ocr")
+        return {**base, "type": "image", "file_url": f"/api/v1/documents/{d.id}/file", "chunks": items, "ocr": "done" if ocr_lines else "not run"}
     return {**base, "type": "text", "chunks": items}
 
 

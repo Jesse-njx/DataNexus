@@ -17,6 +17,8 @@ from ..services.common import audit
 from ..services.documents import ingest_bytes, serialize
 from ..services.seed import DEMO_MANUFACTURER, reset_workspace
 from ..services.storage import store
+from ..parsers.worker import OCR_ENGINE, OCR_MIN_CONFIDENCE
+from ..services.pipeline import ocr_available
 from .pipelines import PipelineIn, start_pipeline
 
 router = APIRouter(tags=["system"])
@@ -25,6 +27,7 @@ DEMO_FILES = [
     "northbridge-catalogue.html",
     "northbridge-spec-sheet.pdf",
     "northbridge-price-list.csv",
+    "northbridge-F-300-inspection-scan.pdf",
     "P-100_pump_illustrative.png",
     "V-200_ball_valve_illustrative.png",
     "social-committee-newsletter.docx",
@@ -62,9 +65,14 @@ def capabilities():
     db_kind = "postgresql" if st.database_url.startswith("postgres") else "sqlite"
     return {
         "ai": {"mode": st.ai_mode, "live": st.ai_live, "model": st.ai_model if st.ai_live else None,
+               "fallback_provider": {"configured": st.ai_fallback_configured, "model": st.ai_fallback_model if st.ai_fallback_configured else None,
+                                     "used_when": "primary times out, is unreachable, or returns 5xx/429/402; tried once"},
                "used_for": ["hard-case prose extraction (opt-in per workspace)", "command drawer tool calls"],
-               "fallback": "deterministic extraction + rule-based commands"},
-        "ocr": {"available": False, "reason": "No OCR engine (e.g. Tesseract) installed on this deployment; images are linked by filename only."},
+               "final_fallback": "deterministic extraction + rule-based commands"},
+        "ocr": ({"available": True, "engine": OCR_ENGINE, "runs": "locally in the sandboxed parser worker (no external service)",
+                 "applies_to": ["images", "PDF pages without a text layer"], "min_confidence": OCR_MIN_CONFIDENCE,
+                 "evidence": "page + bounding box per OCR line"} if ocr_available() else
+                {"available": False, "reason": "OCR engine (rapidocr-onnxruntime) not installed; images are linked by filename only."}),
         "virus_scan": {"available": False, "reason": "No antivirus scanner configured; uploads are type/size/structure-checked only."},
         "web_import": {"available": st.web_import_enabled, "mode": "single page", "protections": [
             "http/https only", "ports 80/443", "DNS resolution with private/loopback/link-local/metadata blocking", "pinned connection IP",
@@ -138,7 +146,7 @@ def audit_log(limit: int = 50, ctx: Ctx = Depends(current), db: Session = Depend
     limit = max(1, min(limit, 100))
     rows = db.scalars(select(AuditLog).where(AuditLog.workspace_id == ctx.workspace_id).order_by(AuditLog.ts.desc()).limit(limit)).all()
     return {"items": [{"id": str(a.id), "action": a.action, "resource_type": a.resource_type, "resource_id": a.resource_id, "result": a.result,
-                       "actor_id": str(a.actor_id) if a.actor_id else None, "ts": a.ts.isoformat()} for a in rows], "next_cursor": None}
+                       "actor_id": str(a.actor_id) if a.actor_id else None, "ts": a.ts.isoformat(), "details": a.details_json or {}} for a in rows], "next_cursor": None}
 
 
 @router.get("/api/v1/summary")
@@ -173,7 +181,9 @@ def ai_command(body: CommandIn, request: Request, ctx: Ctx = Depends(current), d
     else:
         why = "Per-session AI request limit reached; using rule-based commands."
     res = run_command(db, ctx.workspace_id, body.message, body.product_id, allow, why)
-    audit(db, request, ctx, "ai.command", "command", None, details={"mode": res["mode"]})
+    audit(db, request, ctx, "ai.command", "command", None, details={
+        "mode": res["mode"], "answered_by": res.get("provider"), "model_reported": res.get("model"),
+        "attempts": [{k: a.get(k) for k in ("provider", "requested_model", "ok", "error")} for a in res.get("attempts") or []]})
     db.commit()
     return res
 

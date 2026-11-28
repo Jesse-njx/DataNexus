@@ -12,7 +12,7 @@ const SOURCES = [
   { id: "pdf", label: "PDF", icon: FileText, accept: ".pdf", hint: "Spec sheets, data sheets" },
   { id: "table", label: "CSV / XLSX", icon: FileSpreadsheet, accept: ".csv,.xlsx", hint: "Price lists, item masters" },
   { id: "docx", label: "DOCX", icon: FileType, accept: ".docx", hint: "Word documents" },
-  { id: "images", label: "Product images", icon: FileImage, accept: ".png,.jpg,.jpeg", hint: "PNG / JPEG · EXIF stripped · no OCR on this deployment" },
+  { id: "images", label: "Product images", icon: FileImage, accept: ".png,.jpg,.jpeg", hint: "PNG / JPEG · EXIF stripped · printed text read by local OCR" },
   { id: "html", label: "Saved HTML", icon: Globe, accept: ".html,.htm", hint: "Saved catalogue pages" },
 ] as const;
 const ALL_ACCEPT = ".pdf,.csv,.xlsx,.docx,.png,.jpg,.jpeg,.html,.htm";
@@ -150,6 +150,7 @@ export default function Ingest() {
                 <input id="url" className="input" placeholder="https://www.example.com/products/valve" value={url} onChange={(e) => setUrl(e.target.value)} maxLength={2048} disabled={!can("web_import")} />
                 <button className="btn-primary shrink-0" disabled={!url || webM.isPending || !can("web_import")}><Globe className="h-4 w-4" /> Fetch one page</button>
               </form>
+              {!can("web_import") && <p className="mt-2 text-xs text-amber">Web import needs the Analyst or Owner role.</p>}
               <p className="mt-2 text-xs text-ink-faint">Only fetch pages you are authorised to use. http/https, ports 80/443, public IPs only (DNS checked and pinned, every redirect re-validated), HTML only, ≤ 2 MB, 10 s, robots.txt respected, no logins or paywalls. No crawling.</p>
               {webM.error && <div className="mt-2"><ErrorBox error={webM.error} /></div>}
               <div className="mt-3 space-y-2">
@@ -211,6 +212,11 @@ export default function Ingest() {
                 <Play className="h-4 w-4" /> Run pipeline on selected
               </button>
             </div>
+            {docs.length > 0 && (!can("run_pipeline") || sel.size === 0 || !manufacturer) && (
+              <p className="px-4 pt-2 text-xs text-ink-faint" data-testid="run-disabled-reason">
+                {!can("run_pipeline") ? "Running pipelines needs the Analyst or Owner role." : sel.size === 0 ? "Select at least one document to run the pipeline." : "Choose a manufacturer for these documents first."}
+              </p>
+            )}
             {docsQ.isLoading && <div className="p-4"><Spinner /></div>}
             {docsQ.error && <div className="p-4"><ErrorBox error={docsQ.error} onRetry={() => docsQ.refetch()} /></div>}
             {runM.error && <div className="p-4"><ErrorBox error={runM.error} /></div>}

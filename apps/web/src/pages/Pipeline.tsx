@@ -213,6 +213,7 @@ export default function Pipeline() {
                   <span className="rounded bg-steel px-1 uppercase">{d.kind}</span>
                   <span>→ {LABEL[d.reached]}</span>
                   {d.chunks != null && <span>{d.chunks} chunks</span>}
+                  {d.ocrLines != null && <span className="text-violet">+{d.ocrLines} OCR lines</span>}
                   {d.candidates != null && <span className="text-cyan">{d.candidates} cand.</span>}
                   {d.relevance === "irrelevant" && <span className="text-amber">irrelevant</span>}
                   {d.error && <span className="text-danger">error</span>}

@@ -84,6 +84,35 @@ function PdfView({ url, page, bbox, pageCount }: { url: string; page: number; bb
   );
 }
 
+function ImageView({ url, filename, chunks, focusChunk, ocr }: { url: string; filename: string; chunks: any[]; focusChunk?: string | null; ocr: string }) {
+  const [nat, setNat] = useState<{ w: number; h: number; cw: number } | null>(null);
+  const lines = chunks.filter((c) => c.column === "ocr");
+  const s = nat ? nat.cw / nat.w : 1;
+  return (
+    <div>
+      <div className="relative">
+        <img src={url} alt={filename} className="w-full rounded-lg border border-line"
+          onLoad={(e) => { const im = e.currentTarget; setNat({ w: im.naturalWidth, h: im.naturalHeight, cw: im.clientWidth }); }} />
+        {nat && lines.map((c) => c.bbox && (
+          <div key={c.id} className="pointer-events-none absolute rounded-sm" data-testid={c.id === focusChunk ? "image-ocr-highlight" : undefined}
+            style={{ left: c.bbox[0] * s - 2, top: c.bbox[1] * s - 2, width: (c.bbox[2] - c.bbox[0]) * s + 4, height: (c.bbox[3] - c.bbox[1]) * s + 4,
+              boxShadow: c.id === focusChunk ? "0 0 0 2px #3B82F6" : "0 0 0 1px rgba(34,211,238,0.6)", background: c.id === focusChunk ? "rgba(59,130,246,0.22)" : undefined }} />
+        ))}
+      </div>
+      {lines.length > 0 ? (
+        <div className="mt-2 space-y-1 text-xs">
+          <div className="eyebrow">Text read by local OCR ({lines.length} line{lines.length === 1 ? "" : "s"})</div>
+          {lines.map((c) => (
+            <div key={c.id} className={`mono rounded px-1.5 py-0.5 ${c.id === focusChunk ? "evidence-mark" : "text-ink-dim"}`}>{c.text}</div>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-2 text-xs text-ink-faint">{ocr === "not run" ? "OCR has not run on this image yet (run the pipeline); it is linked to its product by filename." : "No text found in this image."}</p>
+      )}
+    </div>
+  );
+}
+
 export function SourcePreview({ focus }: { focus: Focus | null }) {
   const q = useQuery({ queryKey: ["preview", focus?.documentId], queryFn: () => api<any>(`/api/v1/documents/${focus!.documentId}/preview`), enabled: !!focus?.documentId });
   const activeRef = useRef<HTMLElement | null>(null);
@@ -154,11 +183,9 @@ export function SourcePreview({ focus }: { focus: Focus | null }) {
           })}
         </div>
       )}
-      {d.type === "image" && (
-        <div>
-          <img src={d.file_url} alt={d.filename} className="w-full rounded-lg border border-line" />
-          <p className="mt-2 text-xs text-ink-faint">Image linked by filename only — OCR is not available on this deployment.</p>
-        </div>
+      {d.type === "image" && <ImageView url={d.file_url} filename={d.filename} chunks={d.chunks} focusChunk={focus.chunkId} ocr={d.ocr} />}
+      {a.column === "ocr" && (
+        <p className="mt-2 text-xs text-amber" data-testid="ocr-note">Read by local OCR (rapidocr-onnxruntime) from a scanned image — compare the highlighted line with the scan before confirming.</p>
       )}
       {a && (a.selector || a.row != null || a.page) && (
         <div className="mono mt-2 break-all text-[10.5px] text-ink-faint">anchor: {a.page ? `page ${a.page} · ` : ""}{a.row != null ? `row ${a.row} · column ${a.column} · ` : ""}{a.selector}</div>
