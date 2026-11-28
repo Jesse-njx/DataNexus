@@ -4,6 +4,18 @@ K-Dub Track 2, "Your Data, Working for You". DataNexus takes a small manufacture
 
 It is **not** a customs or compliance product. Readiness measures how complete the data is against an illustrative demo ruleset. Tariff codes are demo-schema candidates (`DEMO-CAND-*`), never real HS classifications, and nothing is ever submitted anywhere.
 
+## Quick start (Docker, Postgres)
+
+```bash
+cp .env.example .env    # optional: add AI_* settings; without them the app runs on rules only
+docker compose -f infra/docker-compose.yml --env-file .env up --build
+# open http://localhost:8080 and pick a sample role
+```
+
+Three services: `web` (nginx, the only published port), `api` (FastAPI, non-root) and `postgres`. The API has outbound
+network access for the AI provider and web import, but no published port. For a public host set `PUBLIC_APP_ORIGIN`
+to the site's origin.
+
 ## Quick start (no Docker)
 
 Requirements: Python 3.11+, Node 20+ (with pnpm or npm).
@@ -192,8 +204,7 @@ Platform:
 - **No virus scanning.** Uploads are validated structurally only.
 - **Demo identities only.** One-click sample roles; no password login, OIDC or SSO.
 - **Jobs run in-process.** A bounded executor, not Redis. A job that is running when the API restarts is marked failed on startup and can be retried.
-- **SQLite** is the tested database. Postgres is configurable but not verified.
-- **Docker Compose** files exist in `infra/` but were **not built or run** during this build.
+- **SQLite** is the database the automated tests use. The Docker Compose stack runs on Postgres and was built and run on 2026-11-28: demo sign-in, demo data load and a live AI call were checked by hand against the stack; the automated tests still run on SQLite only.
 - **3D graph is SVG, not WebGL.** It is a 3D force layout with perspective projection; fine for the demo's ~50 nodes, not tuned for thousands. The 2D graph is the review interface. The hero is an original SVG illustration, not CAD.
 - **Scanner.** Tested with synthetic printed labels and the bundled scan, not with real-world phone photos in poor light. Fields are extracted only from "Label: value" lines when a SKU is visible.
 - **Ruleset `demo-ca-export@1.0.0` is illustrative.** It is not CBSA or CUSMA logic. Tariff codes are `DEMO-CAND-*` placeholders.

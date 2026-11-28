@@ -73,8 +73,8 @@ Live provider checks, run once each with tiny prompts:
 - [ ] Antivirus / CDR scanning of uploads.
 - [ ] Real identity provider or password login. Demo one-click roles only (`DEMO_LOGIN_ENABLED`).
 - [ ] Redis or an external worker. A bounded in-process executor is used; running jobs are marked failed on restart.
-- [ ] Postgres verification. Only SQLite has been exercised.
-- [ ] Docker Compose (`infra/`). Written but never built or run. Its internal network also blocks egress for AI and web import.
+- [ ] Postgres in the automated tests. The Compose stack was exercised by hand on Postgres; pytest still runs on SQLite only.
+- [x] Docker Compose (`infra/`). Built and run on 2026-11-28 with Postgres: demo sign-in, demo load (3 products) and the command drawer checked by hand. Fixed on the way: the web image build (pnpm build approvals), the fixtures path in the API image, a 40-character `pipeline_version` column that Postgres rejected (migration 0003), and API egress for AI and web import.
 - [ ] 3D graph is SVG (no WebGL); not tuned for large graphs.
 - [ ] Multi-page crawling. Web import fetches a single page.
 - [ ] Real tariff classification. Demo-schema placeholders only.
@@ -86,4 +86,4 @@ Live provider checks, run once each with tiny prompts:
 ## Possible next steps (P1/P2)
 
 - Add tests for encrypted PDFs, the robots.txt deny path, the audit-log content, the login rate limit and the LLM chunk cache.
-- Verify the Postgres and Compose path.
+- Run the test suite against Postgres.

@@ -294,7 +294,7 @@ class PipelineRun(TS, Base):
     document_ids: Mapped[list[str]] = mapped_column(JSON)
     schema_version: Mapped[str] = mapped_column(String(40))
     jurisdiction: Mapped[str] = mapped_column(String(40))
-    pipeline_version: Mapped[str] = mapped_column(String(40))
+    pipeline_version: Mapped[str] = mapped_column(String(200))
     cache_key: Mapped[str] = mapped_column(String(64), index=True)
     stats_json: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     product_ids: Mapped[list[str]] = mapped_column(JSON, default=list)

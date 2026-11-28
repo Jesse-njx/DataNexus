@@ -23,11 +23,17 @@ services:
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_API_KEY: ${AI_API_KEY:-}
       AI_MODEL: ${AI_MODEL:-}
-      ALLOWED_ORIGINS: http://localhost:8080
-      PUBLIC_APP_ORIGIN: http://localhost:8080
+      AI_BACKUP_MODEL: ${AI_BACKUP_MODEL:-}
+      AI_REASONING_EFFORT: ${AI_REASONING_EFFORT:-low}
+      AI_FALLBACK_BASE_URL: ${AI_FALLBACK_BASE_URL:-}
+      AI_FALLBACK_API_KEY: ${AI_FALLBACK_API_KEY:-}
+      AI_FALLBACK_MODEL: ${AI_FALLBACK_MODEL:-}
+      ALLOWED_ORIGINS: ${PUBLIC_APP_ORIGIN:-http://localhost:8080}
+      PUBLIC_APP_ORIGIN: ${PUBLIC_APP_ORIGIN:-http://localhost:8080}
     volumes: [objects:/data/objects]
     depends_on: { postgres: { condition: service_healthy } }
-    networks: [internal]
+    # egress: outbound only (AI provider, web import). No port is published for the API.
+    networks: [internal, egress]
     restart: unless-stopped
   web:
     build: { context: .., dockerfile: infra/web.Dockerfile }
@@ -41,3 +47,4 @@ volumes:
 networks:
   internal: { internal: true }
   public: {}
+  egress: {}

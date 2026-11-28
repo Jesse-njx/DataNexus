@@ -5,7 +5,7 @@ WORKDIR /srv/api
 COPY services/api/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY services/api/ /srv/api/
-COPY fixtures/ /srv/fixtures/
+COPY fixtures/ /fixtures/
 RUN mkdir -p /data/objects && chown -R app:app /data /srv
 USER app
 ENV STORAGE_DIR=/data/objects
