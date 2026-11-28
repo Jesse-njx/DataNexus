@@ -48,7 +48,11 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
     recover_interrupted()
+    from .providers.ai import start_monitor, stop_monitor
+
+    start_monitor()
     yield
+    stop_monitor()
 
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}

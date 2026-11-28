@@ -11,6 +11,7 @@ from ..config import REPO_ROOT, get_settings
 from ..db import get_db
 from ..errors import ApiError
 from ..models import AuditLog, Manufacturer, Workspace
+from ..providers.ai import monitor_status
 from ..security.auth import Ctx, current
 from ..services.command import run_command, spoken_summary, workspace_summary
 from ..services.common import audit
@@ -65,8 +66,14 @@ def capabilities():
     db_kind = "postgresql" if st.database_url.startswith("postgres") else "sqlite"
     return {
         "ai": {"mode": st.ai_mode, "live": st.ai_live, "model": st.ai_model if st.ai_live else None,
-               "fallback_provider": {"configured": st.ai_fallback_configured, "model": st.ai_fallback_model if st.ai_fallback_configured else None,
-                                     "used_when": "primary times out, is unreachable, or returns 5xx/429/402; tried once"},
+               "fallback_provider": {"configured": st.ai_fallback_configured or st.ai_backup_configured,
+                                     "model": " then ".join(m for m in (st.ai_fallback_model if st.ai_fallback_configured else None,
+                                                                        st.ai_backup_model if st.ai_backup_configured else None) if m) or None,
+                                     "used_when": "primary times out, is unreachable, or returns 5xx/429/402; each tried once, in order"},
+               "backup_model": {"configured": st.ai_backup_configured, "model": st.ai_backup_model if st.ai_backup_configured else None,
+                                "uses_primary_credentials": True},
+               "reasoning_effort": st.ai_reasoning_effort or None,
+               "endpoint_probe": monitor_status(),
                "used_for": ["hard-case prose extraction (opt-in per workspace)", "command drawer tool calls"],
                "final_fallback": "deterministic extraction + rule-based commands"},
         "ocr": ({"available": True, "engine": OCR_ENGINE, "runs": "locally in the sandboxed parser worker (no external service)",

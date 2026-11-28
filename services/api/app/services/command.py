@@ -161,8 +161,9 @@ def run_command(db: Session, ws_id, message: str, product_id: str | None, allow_
         except (AIUnavailable, AIError) as e:
             attempts = getattr(e, "attempts", None) or [{"provider": "primary", "ok": False, "error": str(e)}]
             if len(attempts) > 1:
-                note = (f"Primary model failed ({attempts[0]['error']}); fallback model failed ({attempts[1]['error']}); "
-                        "answered with rule-based commands.")
+                note = (f"Primary model failed ({attempts[0]['error']}); "
+                        + "; ".join(f"fallback model failed ({a['error']})" for a in attempts[1:])
+                        + "; answered with rule-based commands.")
             else:
                 note = f"External model unavailable ({e}); answered with rule-based commands."
     text, actions, refs = rule_command(message, summary, product_id)

@@ -96,6 +96,8 @@ Audited on 2026-11-28: 90 backend tests, 12 unit tests and 2 Playwright tests (c
 | Camera scanner shows kept and dropped lines | "It shows you what it read and what it refused to read. A dropped line is drawn in red with the reason." | The overlay on the photo |
 | Readiness report | "One page per product: value, quote, page, who reviewed it and why, and the hash of the export." | Print or download |
 | Command drawer boundary | "Three lists: runs now, needs your click, never. Review and mark-ready are in never." | The boundary box |
+| Stall handling | "We measured our model provider stalling for a minute at a time. So the server checks it every twenty seconds. If it is not answering, your request goes straight to the rules and the label says so. You do not watch a spinner." | The drawer badge |
+| Reasoning turned down | "Picking a tool is not a reasoning task. We turned the model's hidden reasoning down: the median reply went from 2.8 seconds to 0.8, with the same tool picked in every test case." | Only if a judge asks about speed |
 
 New demo path: Start live demo, then follow the coach through eleven steps. The role switch from the user menu is no longer needed.
 

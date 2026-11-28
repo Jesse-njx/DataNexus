@@ -454,3 +454,103 @@ def test_extraction_records_fallback_provider(demo, monkeypatch):
         db.rollback()
     finally:
         db.close()
+
+
+def test_chain_backup_model_on_primary_key_answers_after_fallback_402():
+    """primary 503 -> fallback provider 402 -> backup model on the primary endpoint and key answers, reported as fallback."""
+    import json as _json
+    from types import SimpleNamespace
+
+    seen = []
+
+    def handler(req: httpx.Request):
+        body = _json.loads(req.content)
+        seen.append((req.url.host, body["model"], req.headers["authorization"], body.get("reasoning_effort")))
+        if req.url.host == "fallback.invalid":
+            return httpx.Response(402, json={"detail": "no credit"})
+        if body["model"] == "primary-requested":
+            return httpx.Response(503)
+        return httpx.Response(200, json={"model": "backup-served", "choices": [{"message": {"content": "ok"}}]})
+
+    st = SimpleNamespace(ai_base_url="https://ai.invalid/v1", ai_api_key="primary-key", ai_model="primary-requested",
+                         ai_fallback_configured=True, ai_fallback_base_url="https://fallback.invalid/v1", ai_fallback_api_key="fallback-key",
+                         ai_fallback_model="fallback-requested", ai_backup_configured=True, ai_backup_model="backup-requested",
+                         ai_reasoning_effort="low", ai_fallback_reasoning_effort="")
+    c = ai.build_chain(st, transport=httpx.MockTransport(handler))
+    res = c.generate([{"role": "user", "content": "x"}], retries=0)
+    assert [(h, m) for h, m, _, _ in seen] == [("ai.invalid", "primary-requested"), ("fallback.invalid", "fallback-requested"),
+                                               ("ai.invalid", "backup-requested")]
+    assert seen[2][2] == "Bearer primary-key"
+    assert [x[3] for x in seen] == ["low", None, "low"]  # reasoning_effort only goes to the primary endpoint
+    assert res.provider == "fallback" and res.model == "backup-served"
+    assert [(a["provider"], a["ok"]) for a in res.attempts] == [("primary", False), ("fallback", False), ("fallback", True)]
+
+
+def test_reasoning_effort_is_dropped_when_provider_rejects_it():
+    import json as _json
+
+    bodies = []
+
+    def handler(req: httpx.Request):
+        body = _json.loads(req.content)
+        bodies.append(body)
+        if "reasoning_effort" in body:
+            return httpx.Response(400, json={"error": "unknown parameter"})
+        return httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": "ok"}}]})
+
+    p = ai.OpenAICompatProvider("https://ai.invalid/v1", "k", "m", transport=httpx.MockTransport(handler), reasoning_effort="low")
+    assert p.generate([{"role": "user", "content": "x"}]).content == "ok"
+    p.generate([{"role": "user", "content": "x"}])
+    assert [b.get("reasoning_effort") for b in bodies] == ["low", None, None]
+
+
+def test_timeout_opens_the_circuit_and_skips_backup_on_the_same_endpoint():
+    """A stalled endpoint stalls every model behind the same key: one timeout, then no more waiting for a while."""
+    from types import SimpleNamespace
+
+    calls = []
+
+    def handler(req: httpx.Request):
+        calls.append(req.url.host)
+        if req.url.host == "fallback.invalid":
+            return httpx.Response(402, json={"detail": "no credit"})
+        raise httpx.ReadTimeout("slow", request=req)
+
+    st = SimpleNamespace(ai_base_url="https://ai.invalid/v1", ai_api_key="primary-key", ai_model="primary-requested",
+                         ai_fallback_configured=True, ai_fallback_base_url="https://fallback.invalid/v1", ai_fallback_api_key="fallback-key",
+                         ai_fallback_model="fallback-requested", ai_backup_configured=True, ai_backup_model="backup-requested",
+                         ai_reasoning_effort="low", ai_fallback_reasoning_effort="")
+    c = ai.build_chain(st, transport=httpx.MockTransport(handler))
+    with pytest.raises(ai.AIUnavailable) as e:
+        c.generate([{"role": "user", "content": "x"}], retries=0)
+    assert calls == ["ai.invalid", "fallback.invalid"]  # the backup on ai.invalid was not waited on
+    assert "skipped" in e.value.attempts[2]["error"]
+    with pytest.raises(ai.AIUnavailable) as e:
+        c.generate([{"role": "user", "content": "x"}], retries=0)
+    assert calls.count("ai.invalid") == 1 and "circuit open" in e.value.attempts[0]["error"]
+
+
+def test_endpoint_monitor_pauses_a_stalled_endpoint_and_lifts_the_pause_when_it_recovers():
+    import json as _json
+
+    state = {"stalled": True, "user_calls": 0}
+
+    def handler(req: httpx.Request):
+        if _json.loads(req.content).get("max_tokens") != 1:
+            state["user_calls"] += 1
+        if state["stalled"]:
+            raise httpx.ReadTimeout("slow", request=req)
+        return httpx.Response(200, json={"model": "m", "choices": [{"message": {"content": "ok"}}]})
+
+    t = httpx.MockTransport(handler)
+    primary = ai.OpenAICompatProvider("https://ai.invalid/v1", "k", "m", transport=t)
+    backup = ai.OpenAICompatProvider("https://ai.invalid/v1", "k", "m2", transport=t, role="fallback")
+    c = ai.FallbackChainProvider(primary, backup)
+    mon = ai.EndpointMonitor([primary, backup], interval=20)
+    assert mon.probe_once() is False and len(mon.group) == 2
+    with pytest.raises(ai.AIUnavailable):  # answered at once: nobody waits for the timeout
+        c.generate([{"role": "user", "content": "x"}], retries=0)
+    assert state["user_calls"] == 0
+    state["stalled"] = False
+    assert mon.probe_once() is True
+    assert c.generate([{"role": "user", "content": "x"}], retries=0).provider == "primary"
