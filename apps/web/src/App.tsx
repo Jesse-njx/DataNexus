@@ -1,0 +1,31 @@
+import { lazy, Suspense } from "react";
+import { Route, Routes } from "react-router-dom";
+import { RequireAuth, Shell } from "./components/Shell";
+import { Empty, Spinner } from "./components/ui";
+import Launch from "./pages/Launch";
+
+const Ingest = lazy(() => import("./pages/Ingest"));
+const Pipeline = lazy(() => import("./pages/Pipeline"));
+const Graph = lazy(() => import("./pages/Graph"));
+const Product = lazy(() => import("./pages/Product"));
+const Compliance = lazy(() => import("./pages/Compliance"));
+
+const guard = (el: JSX.Element) => <RequireAuth>{el}</RequireAuth>;
+
+export default function App() {
+  return (
+    <Shell>
+      <Suspense fallback={<div className="p-10"><Spinner /></div>}>
+        <Routes>
+          <Route path="/" element={<Launch />} />
+          <Route path="/ingest" element={guard(<Ingest />)} />
+          <Route path="/pipeline/:jobId" element={guard(<Pipeline />)} />
+          <Route path="/graph" element={guard(<Graph />)} />
+          <Route path="/products/:id" element={guard(<Product />)} />
+          <Route path="/compliance" element={guard(<Compliance />)} />
+          <Route path="*" element={<div className="mx-auto max-w-xl p-10"><Empty title="Page not found" /></div>} />
+        </Routes>
+      </Suspense>
+    </Shell>
+  );
+}

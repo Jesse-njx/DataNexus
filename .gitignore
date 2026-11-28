@@ -1,0 +1,21 @@
+# secrets
+.env
+.env.*
+!.env.example
+# python
+services/api/.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+services/api/var/
+# node
+node_modules/
+apps/web/dist/
+apps/web/test-results/
+apps/web/playwright-report/
+test-results/
+playwright-report/
+# scratch
+.scratch/
+*.log
+.DS_Store

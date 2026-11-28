@@ -1,0 +1,43 @@
+# Provided as files; NOT executed/verified in this build (see README "Not verified").
+# Usage: docker compose -f infra/docker-compose.yml --env-file .env up --build
+name: datanexus
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: datanexus
+      POSTGRES_USER: datanexus
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-datanexus-dev-only}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U datanexus"]
+      interval: 10s
+      retries: 10
+    restart: unless-stopped
+  api:
+    build: { context: .., dockerfile: infra/api.Dockerfile }
+    environment:
+      DATABASE_URL: postgresql+psycopg://datanexus:${POSTGRES_PASSWORD:-datanexus-dev-only}@postgres:5432/datanexus
+      AI_MODE: ${AI_MODE:-disabled}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      ALLOWED_ORIGINS: http://localhost:8080
+      PUBLIC_APP_ORIGIN: http://localhost:8080
+    volumes: [objects:/data/objects]
+    depends_on: { postgres: { condition: service_healthy } }
+    networks: [internal]
+    restart: unless-stopped
+  web:
+    build: { context: .., dockerfile: infra/web.Dockerfile }
+    ports: ["8080:8080"]
+    depends_on: [api]
+    networks: [internal, public]
+    restart: unless-stopped
+volumes:
+  pgdata: {}
+  objects: {}
+networks:
+  internal: { internal: true }
+  public: {}

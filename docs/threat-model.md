@@ -1,0 +1,28 @@
+# Threat model
+
+**Scope:** a single-instance hackathon demo that handles untrusted manufacturer files and URLs, with sample roles.
+
+**Assets:**
+- tenant product data and documents
+- review decisions and the audit trail
+- the AI provider key and credits
+- the host itself (SSRF, parser exploits)
+
+| Threat | Mitigation in code | Tests | Residual risk |
+|---|---|---|---|
+| Malicious upload: wrong type, polyglot, oversized | `security/uploads.py`: streaming size cap, magic-byte type sniffing (the extension and declared MIME are not trusted), per-request and per-workspace caps, UUID storage keys | `test_upload_rejects_spoofed_and_dangerous_files`, `test_upload_size_limit`, `test_upload_filename_traversal_is_neutralised` | No antivirus or CDR scanning |
+| Zip bomb, path traversal, macros in OOXML | Entry count, compression ratio and total uncompressed size limits; `..`, absolute paths, symlinks, nested archives and `vbaProject.bin` are rejected | `test_upload_rejects_spoofed_and_dangerous_files` (zip bomb, macro workbook) | Traversal, symlink and nested-archive checks have no dedicated test |
+| Encrypted PDF or decompression-bomb image | Encrypted PDFs are rejected; Pillow pixel cap; images are re-encoded to strip EXIF | Not covered by an automated test | — |
+| Parser RCE or DoS | Parsing runs in a separate Python subprocess (`-s`) with RLIMIT_CPU, RLIMIT_FSIZE and a wall-clock timeout. A failure marks that document failed and the pipeline `partial`. | Not covered by an automated test (the partial path is exercised only manually) | Not a full sandbox: no seccomp or container isolation in dev mode |
+| Stored XSS via HTML or SVG sources | HTML is never rendered as HTML. Previews show extracted text and selectors. `/documents/{id}/file` is served with `Content-Security-Policy: sandbox`, `nosniff` and an attachment disposition for non-PDF types. Scripts, styles and hidden nodes are stripped before extraction. | `test_html_parser_drops_scripts_and_hidden_text` | — |
+| Prompt injection in documents | Deterministic extraction ignores instructions. The hidden injection `div` in the demo HTML is stripped. LLM output is schema-validated, and quotes must be verbatim substrings of the source chunk. The model has read-only tools only and cannot take write actions. Documents are never sent to the model unless the workspace owner opts in. | `test_html_parser_drops_scripts_and_hidden_text`, `test_llm_output_with_bad_references_is_rejected`, `test_pipeline_with_mocked_llm_honours_setting` | An LLM could still choose a wrong but verbatim quote. That is why every candidate requires human review. |
+| SSRF via web import | `security/ssrf.py`: scheme and port allow-list, no userinfo, every resolved IP must be public (private, loopback, link-local, metadata 169.254.169.254, CGNAT, IPv6 ULA and mapped addresses are blocked), a connection pinned to the validated IP (defeats DNS rebinding), per-hop redirect revalidation, robots.txt, byte and time caps, and a content-type allow-list | `test_blocked_urls`, `test_dns_to_private_is_blocked`, `test_redirect_to_private_is_revalidated_and_blocked`, `test_redirect_to_rebinding_host_blocked`, `test_too_many_redirects`, `test_connection_is_pinned_to_validated_ip_and_success`, `test_mime_and_size_limits`, `test_web_import_endpoint_rejects_private_urls`. They use an injectable resolver and opener, so there is no network. | robots.txt handling has no dedicated test | — |
+| Session theft or CSRF | High-entropy token; only its hash is stored; HttpOnly and SameSite=Lax cookie (Secure via config); TTL and logout revocation; unsafe methods require an allow-listed Origin plus `X-Requested-With: DataNexus` | `test_csrf_header_and_origin_required`, `test_session_cookie_is_httponly_and_token_hashed`, `test_unauthenticated_is_401_problem_json` | Demo login is unauthenticated by design. Disable it with `DEMO_LOGIN_ENABLED=false`. |
+| Privilege escalation or IDOR | Permission matrix checked in every router; every query is scoped by `workspace_id`; UUID parsing is strict; cross-tenant resources return 404 | `test_upload_role_enforced`, `test_review_role_enforced`, `test_cross_tenant_access_is_404` | — |
+| Brute force on login | Per-IP rate limit on `demo-login` (429 Problem Details) | Not covered (tests raise the limit) | The limiter is in memory |
+| Lost update | Optimistic concurrency: a stale version returns 409, a missing version returns 428 | `test_stale_version_conflict_and_precondition` | — |
+| CSV formula injection in exports | `csv_safe` prefixes risky leading characters | `test_csv_formula_injection_is_neutralised` | — |
+| AI key leakage | Key read server-side from `.env` (gitignored); never logged; not in any API response, `/capabilities` or the client bundle (`grep` of `dist/` checked at build time); `.env.example` is empty | Manual grep (see TASKS.md) | — |
+| AI cost abuse | Per-session request budget, concurrency semaphore, circuit breaker, max tokens and timeout; chunk cache prevents re-sending | `test_ai_429_retries_twice_then_unavailable`, `test_ai_tool_calls_parsed_and_max_tokens_headroom` | The chunk cache has no dedicated test | — |
+| Audit gaps | `audit_logs` records login, upload, pipeline, review, status, settings, export and reset, with actor, workspace and request ID | Not covered by a dedicated test | — |
+| Data shown as more certain than it is | Missing values stay `null`; conflicts keep every candidate; readiness counts rules, not probabilities; tariff codes are `DEMO-CAND-*` with status `proposed`; images and the hero are labelled illustrative | `test_missing_country_is_not_invented`, `test_conflicts_are_kept_not_overwritten`, `test_classification_is_demo_schema_and_proposed` | — |

@@ -1,1 +1,198 @@
-# DataNexus
+# DataNexus — From Data Chaos to Trade Intelligence
+
+K-Dub Track 2, "Your Data, Working for You". DataNexus takes a small manufacturer's website page, PDF spec sheets and spreadsheets and turns them into structured product records. Every value links back to the page, row or HTML element it came from. A reviewer then resolves conflicts, with a written reason, before anything is exported.
+
+It is **not** a customs or compliance product. Readiness measures how complete the data is against an illustrative demo ruleset. Tariff codes are demo-schema candidates (`DEMO-CAND-*`), never real HS classifications, and nothing is ever submitted anywhere.
+
+## Quick start (no Docker)
+
+Requirements: Python 3.11+, Node 20+ (with pnpm or npm).
+
+```bash
+cd DataNexus
+cp .env.example .env        # optional; without it AI runs in a labelled rule-based fallback
+./scripts/dev.sh
+```
+
+`dev.sh` handles everything else:
+- creates `services/api/.venv` and installs the pinned requirements
+- generates the synthetic fixtures if they are missing
+- runs `alembic upgrade head` and the idempotent seed
+- installs the web dependencies if they are missing
+- starts the API on 127.0.0.1:8102 and the web app on port 5174
+
+Open http://localhost:5174 and click **Owner** or **Analyst**. Press Ctrl-C to stop both processes.
+
+- Web: http://localhost:5174 (Vite proxies `/api`, `/healthz` and `/readyz` to the API)
+- API docs (dev only): http://127.0.0.1:8102/api/docs
+- Health: http://127.0.0.1:8102/healthz · readiness: http://127.0.0.1:8102/readyz · capabilities: http://127.0.0.1:8102/api/v1/capabilities
+
+To start the demo from an empty workspace, open the user menu (top right) and choose **Reset demo workspace**. This is Owner only and resets only the demo workspace.
+
+## Architecture
+
+```
+ Browser (React 18 + TS, Vite, Tailwind, TanStack Query, @xyflow/react, pdf.js)
+   │  same-origin /api/v1/*  (HttpOnly session cookie + X-Requested-With + Origin check)
+   ▼
+ FastAPI (services/api/app)
+   routers/   auth · documents · pipelines · products · exports · system
+   security/  sessions & roles · upload validation · SSRF-safe fetcher
+   services/  extraction · normalize · fields · validation · classification · pipeline · exports · command · llm_extract
+   providers/ ai.py  (OpenAI-compatible adapter | disabled)
+   jobs/      bounded in-process ThreadPoolExecutor + persisted job_events (SSE + polling)
+   parsers/   sandboxed subprocess (rlimits + timeout): pdfplumber · csv · openpyxl · python-docx · BeautifulSoup · Pillow
+   │
+   ├── SQLite (WAL) via SQLAlchemy 2 + Alembic   (Postgres URL supported by config; not exercised in tests)
+   └── Local object store (UUID keys, never user filenames)
+```
+
+There are more details in docs/architecture.md and the security design is in docs/threat-model.md.
+
+## The demo, in one paragraph
+
+Load the bundled synthetic manufacturer (Northbridge Fluid Systems). The pipeline replays its real persisted events. The graph shows red **contradicts** edges for two real conflicts:
+- P-100 `materials`: the PDF says "stainless steel 316", the CSV says "cast iron".
+- V-200 `mass`: 2.4 kg vs 3.1 kg.
+
+F-300 has no country of origin, and it stays `null`. When you click a candidate, the PDF page renders with the source line highlighted, or the CSV opens on the exact row. A Reviewer picks a value and writes a reason. That creates revision v2, and readiness changes. The export is a real CSV, JSON or ZIP file containing the schema version, evidence refs, a SHA-256 and a DRAFT warning. The click-by-click script is in docs/demo.md.
+
+## Environment variables
+
+Every variable is optional. See `.env.example` for the full list. The important ones:
+
+| Variable | Meaning |
+|---|---|
+| `AI_MODE` | `live`, `demo` or `disabled` (default `disabled`). `demo` behaves like `disabled`: the rule-based fallback, clearly labelled. |
+| `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL` | OpenAI-compatible endpoint. Server-side only. The key is never sent to the browser or logged. |
+| `AI_MAX_TOKENS` (2000), `AI_TIMEOUT_SECONDS` (40), `AI_MAX_REQUESTS_PER_SESSION` (30), `AI_MAX_CONCURRENT` (2) | AI budgets. Reasoning models count reasoning tokens against max tokens, so keep it at 1500 or more. |
+| `AI_COMMAND_TIMEOUT_SECONDS` (12) | Command drawer only. A short timeout with no 5xx retries, so a stalled upstream falls back to the labelled rule-based answer quickly. Extraction keeps `AI_TIMEOUT_SECONDS`. |
+| `DATABASE_URL` | Default is the SQLite file `services/api/var/datanexus.db`. |
+| `STORAGE_DIR` | Default is `services/api/var/objects`. |
+| `ALLOWED_ORIGINS`, `PUBLIC_APP_ORIGIN` | Origin allow-list for state-changing requests. |
+| `COOKIE_SECURE` | Set to `true` behind HTTPS. |
+| `DEMO_LOGIN_ENABLED` | One-click sample-role sign-in (default true). Disable it on any real deployment. |
+| `WEB_IMPORT_ENABLED` | Enables the SSRF-hardened single-page web import. |
+
+Even with `AI_MODE=live`, **nothing is sent to the model** unless an Owner turns on "Allow external model to read documents" on the Ingest page. That setting is per workspace and off by default.
+
+## AI usage (honest scope)
+
+- **Extraction is deterministic.** It uses label maps, a SKU regex and unit and country normalisation, so the demo result is identical with AI on or off.
+- **Optional LLM pass.** When it is allowed and live, the LLM is asked only for prose fields from chunks that were already parsed. Its output goes through a strict schema check: the quote must be a verbatim substring of the chunk, the field must be allow-listed, and values are normalised. Results are cached per (tenant, chunk hash, model, prompt version) so retries do not re-send text. The LLM never overrides deterministic values. It can only add candidates, and those still need review.
+- **Command drawer.** It uses read-only tools when the LLM is allowed; otherwise it uses a labelled rules fallback. Write actions are not exposed to the model.
+  - Every rule-based answer carries a note explaining why: AI not configured, the workspace has not opted in, the session budget is used up, or the model timed out or failed.
+  - The drawer shows a pending state with an elapsed-seconds counter while it waits.
+  - The rules understand natural phrasings of the four scripted commands, e.g. "which fields still disagree between sources?".
+- **Read aloud.** The browser `speechSynthesis` reads a summary built from the database. It only plays after a user click.
+- **Live check.** A live call to the configured OpenAI-compatible model was made once during the build as a smoke test. It returned `ok` with 62 total tokens. Automated tests never touch the network.
+
+## Roles and permissions (enforced in the API)
+
+| Permission | Owner | Analyst | Reviewer | Viewer |
+|---|:-:|:-:|:-:|:-:|
+| read | ✓ | ✓ | ✓ | ✓ |
+| upload / web import / run pipeline / delete document | ✓ | ✓ | | |
+| review fields (confirm / resolve / correct) | ✓ | | ✓ | |
+| validate / propose classification / export | ✓ | ✓ | ✓ | |
+| mark ready | ✓ | | ✓ | |
+| workspace settings / reset demo | ✓ | | | |
+
+Every query is scoped to the session's workspace. There is a second, separate seeded tenant, and tests prove its resources return 404 to the demo users.
+
+## API (all under `/api/v1` unless noted)
+
+| Area | Endpoints |
+|---|---|
+| Auth | `POST /auth/demo-login`, `GET /auth/session`, `GET /auth/me`, `POST /auth/logout` |
+| Documents | `POST/GET /documents`, `GET/DELETE /documents/{id}`, `GET /documents/{id}/chunks`, `/preview`, `/file`; `POST/GET /sources/web` |
+| Pipeline / jobs | `POST/GET /pipelines`, `GET /pipelines/{id}`, `POST /pipelines/{id}/retry`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, `GET /jobs/{id}/events` (SSE, or JSON with `?format=json`) |
+| Products | `GET /products`, `GET /products/{id}` (ETag), `PATCH /products/{id}/fields/{field_path}` (If-Match or `expected_version`; stale returns 409, missing returns 428), `POST /products/{id}/validate`, `POST /products/{id}/status`, `POST /products/{id}/classification/propose`, `PATCH /products/{id}/classification/{cid}`, `GET /evidence/{id}` |
+| Graph | `GET /graph` (overview), `GET /products/{id}/graph?expand=all` |
+| Exports | `POST /exports/preview`, `POST /exports`, `GET /exports`, `GET /exports/{id}`, `GET /exports/{id}/download` |
+| System | `/healthz`, `/readyz` (no prefix), `GET /capabilities`, `GET/PUT /workspace/settings`, `POST /demo/load`, `POST /demo/reset`, `GET /audit`, `GET /summary`, `POST /ai/command` |
+
+- Errors are RFC 9457 Problem Details (`application/problem+json`) and include `request_id`.
+- `POST /pipelines`, `POST /sources/web` and `POST /exports` honour an `Idempotency-Key` header: a replay returns the same job. Uploads are deduplicated by SHA-256 instead.
+
+## Data sources
+
+All demo data is **synthetic** and generated by `fixtures/generate_demo.py` into `fixtures/demo/`. The manufacturer, products and documents are fictitious.
+
+- The newsletter `.docx` is intentionally irrelevant.
+- The HTML page contains a hidden prompt-injection `div`. It is stripped and never extracted.
+
+The two product images are original illustrative renders, labelled "illustrative" wherever they are shown; see docs/assets.md.
+
+The only real external reference is a link to the CBSA Customs Tariff page.
+
+## Implemented vs not implemented
+
+**Real (works end to end against the database)**
+
+Ingestion and parsing:
+- Upload with magic-byte checks, size/zip-bomb/macro/encrypted-PDF rejection, EXIF stripping and SHA-256 dedupe.
+- Sandboxed parsing of PDF, CSV, XLSX, DOCX, HTML and images.
+
+Extraction and review:
+- Deterministic extraction where every quote is anchored by page plus bbox, row plus column, or CSS selector.
+- Entity resolution by normalised SKU.
+- Conflict detection that keeps both candidates.
+- Missing values stay `null`.
+- Reviewer resolution requires a reason, creates versioned revisions, returns 409 on a stale version, and writes to the audit log.
+
+Rules and classification:
+- Declarative rule engine; readiness = passed required ÷ applicable required.
+- Demo-schema tariff candidates, status `proposed`, with a CBSA link.
+
+Exports:
+- CSV, JSON and ZIP with a manifest, schema_version, refs and SHA-256.
+- Formula-injection escaping and a DRAFT header.
+
+Jobs and events:
+- Job state machine with monotonic progress, a single terminal event, cancel and retry of failed stages.
+- SSE with Last-Event-ID, a 15-second heartbeat and a polling fallback.
+
+Platform:
+- Sessions with hashed tokens, the role matrix, tenant isolation, an Origin and CSRF header check, and login rate limiting.
+- SSRF-safe single-page web import with DNS pinning, per-redirect revalidation and robots.txt.
+- Workspace AI-consent setting, the AI command drawer with a rules fallback, and read-aloud.
+- `/healthz`, `/readyz` and `/capabilities`.
+
+**Seeded / stubbed / not implemented (also labelled in the UI)**
+
+- **OCR is unavailable.** Tesseract is not installed. Images and scanned pages are stored but report `ocr: unavailable` in `/capabilities` and in the pipeline. Image products get fields only from other documents.
+- **No virus scanning.** Uploads are validated structurally only.
+- **Demo identities only.** One-click sample roles; no password login, OIDC or SSO.
+- **Jobs run in-process.** A bounded executor, not Redis. A job that is running when the API restarts is marked failed on startup and can be retried.
+- **SQLite** is the tested database. Postgres is configurable but not verified.
+- **Docker Compose** files exist in `infra/` but were **not built or run** during this build.
+- **No 3D graph.** The 2D graph is the review interface. The hero is an original SVG illustration, not CAD.
+- **Ruleset `demo-ca-export@1.0.0` is illustrative.** It is not CBSA or CUSMA logic. Tariff codes are `DEMO-CAND-*` placeholders.
+- **Voice input is browser-only and unverified.** The command drawer offers a mic button only where the browser exposes `SpeechRecognition`, and shows a consent notice first, because the browser vendor may process the audio. It was not exercised in the automated tests. Text input always works.
+- **Multi-page web crawling is not implemented.** Web import fetches one page.
+
+## Tests
+
+The latest results are in TASKS.md.
+
+```bash
+cd services/api && .venv/bin/python -m pytest -q          # backend (no network; AI disabled; sync jobs)
+cd apps/web && npx tsc -b --noEmit && npx eslint src --max-warnings=0 && npx vitest run && npx vite build
+cd apps/web && npx playwright test                         # E2E core demo path against the running dev stack
+cd apps/web && npx playwright test -c playwright.screenshots.config.ts   # screenshots -> docs/screenshots/
+```
+
+Playwright uses the locally installed Google Chrome when it is present; see `playwright.config.ts`.
+
+## Third-party licences
+
+All runtime dependencies are open source:
+- MIT: FastAPI, Starlette, SQLAlchemy, Alembic, pydantic, React, react-router, TanStack Query, @xyflow/react, Tailwind CSS, Vite and BeautifulSoup.
+- BSD: uvicorn and httpx.
+- Apache-2.0: pdf.js.
+- ISC: lucide.
+- Other open-source licences: pdfplumber (MIT), openpyxl (MIT), python-docx (MIT), Pillow (MIT-CMU) and reportlab (BSD, used only to generate fixtures).
+- Fonts: Inter, Space Grotesk and IBM Plex Mono via @fontsource (SIL OFL 1.1).
+
+Asset provenance is in docs/assets.md.

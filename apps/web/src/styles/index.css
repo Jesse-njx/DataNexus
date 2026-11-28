@@ -1,0 +1,123 @@
+@import "@fontsource/space-grotesk/400.css";
+@import "@fontsource/space-grotesk/500.css";
+@import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+}
+
+body {
+  @apply bg-obsidian text-ink font-sans antialiased;
+  background-image:
+    radial-gradient(1200px 600px at 85% -10%, rgba(139, 92, 246, 0.08), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(34, 211, 238, 0.05), transparent 60%);
+  background-attachment: fixed;
+}
+
+/* restrained industrial texture: a fine engineering grid */
+.grid-texture {
+  background-image:
+    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+:focus-visible {
+  outline: 2px solid #22d3ee;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@layer components {
+  .panel {
+    @apply rounded-xl border border-line bg-graphite/80 backdrop-blur-sm;
+  }
+  .panel-head {
+    @apply flex items-center justify-between gap-3 border-b border-line px-4 py-3;
+  }
+  .eyebrow {
+    @apply font-mono text-[11px] uppercase tracking-[0.16em] text-ink-faint;
+  }
+  .h-display {
+    @apply font-display font-bold tracking-tight text-ink;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply btn bg-cyan text-obsidian hover:bg-cyan/90;
+  }
+  .btn-violet {
+    @apply btn bg-violet text-white hover:bg-violet/90;
+  }
+  .btn-ghost {
+    @apply btn border border-line bg-steel/60 text-ink hover:border-ink-faint;
+  }
+  .btn-danger {
+    @apply btn border border-danger/50 bg-danger/10 text-danger hover:bg-danger/20;
+  }
+  .input {
+    @apply w-full rounded-lg border border-line bg-obsidian/70 px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-cyan focus:outline-none;
+  }
+  .mono {
+    @apply font-mono text-[12px];
+  }
+  .kbd {
+    @apply rounded border border-line bg-steel px-1.5 py-0.5 font-mono text-[10px] text-ink-dim;
+  }
+}
+
+/* data light travelling along pipeline edges (GPU-friendly: opacity/transform only) */
+@keyframes dn-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.pulse-soft {
+  animation: dn-pulse 1.6s ease-in-out infinite;
+}
+
+.react-flow__attribution {
+  display: none;
+}
+.react-flow__controls button {
+  background: #141b24 !important;
+  border-color: #263241 !important;
+  fill: #e6edf5 !important;
+}
+
+.evidence-mark {
+  background: rgba(59, 130, 246, 0.28);
+  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.8);
+  border-radius: 3px;
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
