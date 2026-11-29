@@ -19,3 +19,4 @@ playwright-report/
 .scratch/
 *.log
 .DS_Store
+*.tsbuildinfo
