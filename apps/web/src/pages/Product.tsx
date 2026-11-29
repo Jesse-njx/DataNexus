@@ -8,6 +8,7 @@ import { coachEmit } from "../lib/coach";
 import type { Candidate, FieldState, ProductDetail } from "../lib/types";
 import { SourcePreview, type Focus } from "../components/SourcePreview";
 import { DataModeBadge, ErrorBox, ReadinessBar, Spinner, StatusPill } from "../components/ui";
+import { Circled, CountUp, Struck, useEvidenceThread } from "../components/drafting";
 
 export function candDisplay(c: Candidate): string {
   const v = c.normalized_value;
@@ -57,6 +58,11 @@ export default function Product() {
     ? { documentId: focusCand.document_id, chunkId: focusCand.chunk_id, anchor: { ...(focusCand.anchor ?? {}), ...(focusCand.evidence[0]?.anchor ?? {}) }, quote: focusCand.evidence[0]?.quote }
     : null;
   const groupOf = (cid: string) => field?.candidate_groups.findIndex((g) => g.includes(cid)) ?? -1;
+  // the reviewer's decision, as recorded: which source value won. Losing values are struck in red pencil, the winner is circled.
+  const decided = field?.status === "reviewed" && field.had_conflict;
+  const winGroup = decided && field?.revision?.selected_candidate_id ? groupOf(field.revision.selected_candidate_id) : -1;
+  const thread = useEvidenceThread('[data-testid="pdf-highlight"], [data-testid="image-ocr-highlight"], td.evidence-mark, [data-testid="html-active-chunk"]');
+  const threadLabel = (c: Candidate) => `${anchorLabel(c)} ← ${c.document_name ?? "source"}`;
 
   const submit = async () => {
     if (!p || !field) return;
@@ -119,7 +125,7 @@ export default function Product() {
         <div className="w-full shrink-0 md:w-72">
           <div className="flex items-baseline justify-between">
             <span className="eyebrow">Readiness</span>
-            <span className="font-display text-3xl font-bold tabular-nums" data-testid="readiness">{r.passed_required}<span className="text-ink-faint">/{r.applicable_required}</span></span>
+            <span className="font-display text-3xl font-bold tabular-nums" data-testid="readiness"><CountUp value={r.passed_required} /><span className="text-ink-faint">/{r.applicable_required}</span></span>
           </div>
           <ReadinessBar passed={r.passed_required} total={r.applicable_required} />
           <div className="mt-1 text-[11px] text-ink-faint">required rules passed / applicable (demo schema) — not a compliance probability</div>
@@ -131,7 +137,8 @@ export default function Product() {
           )}
         </div>
       </section>
-      {notice && <div role="status" className="mt-3 rounded-lg border border-mint/40 bg-mint/10 px-3 py-2 text-sm">{notice}</div>}
+      {thread.overlay}
+      {notice && <div role="status" className="mt-3 flex flex-wrap items-center gap-3 border border-mint/40 bg-mint/10 px-3 py-2 text-sm"><span className="stamp text-pencil">Checked · {me?.user.display_name.split(" ")[0]}</span>{notice}</div>}
       {err && (
         <div className="mt-3">
           {err.status === 409 && err.code === "version_conflict" ? (
@@ -173,12 +180,13 @@ export default function Product() {
               <tbody>
                 {required.map((f) => (
                   <tr key={f.field_path} onClick={() => setParams({ field: f.field_path })} aria-selected={f.field_path === fieldPath}
-                    className={`cursor-pointer border-b border-line/60 ${f.field_path === fieldPath ? "bg-cyan/5 shadow-[inset_2px_0_0_#22D3EE]" : "hover:bg-steel/50"}`} data-testid={`field-${f.field_path}`}>
+                    className={`cursor-pointer border-b border-line/60 ${f.field_path === fieldPath ? "bg-ink/10 shadow-[inset_2px_0_0_#F1F7FF]" : "hover:bg-steel/50"}`} data-testid={`field-${f.field_path}`}>
                     <td className="px-3 py-2">
                       <button className="mono text-left text-[12px] text-ink" onClick={() => setParams({ field: f.field_path })}>{f.field_path}</button>
                       {f.required && <span className="ml-1 text-[10px] text-ink-faint">req</span>}
                     </td>
-                    <td className="max-w-[150px] truncate px-2 py-2" title={f.display || undefined}>
+                    <td className={`max-w-[150px] truncate px-2 py-2 ${f.status === "missing" ? "hatch-missing" : ""}`} title={f.display || undefined}
+                      onPointerEnter={(e) => { const c = f.candidates[0]; if (f.field_path === fieldPath && c) thread.show(e.currentTarget, threadLabel(focusCand ?? c)); }} onPointerLeave={thread.hide}>
                       {f.status === "conflict" ? <span className="text-danger">{f.candidate_groups.length} differing values</span> : f.status === "missing" ? <span className="mono text-ink-faint">null</span> : f.display}
                     </td>
                     <td className="px-2 py-2"><StatusPill status={f.status} /></td>
@@ -216,9 +224,10 @@ export default function Product() {
           ) : (
             <div className="space-y-3 p-4">
               {field.status === "reviewed" && (
-                <div className="rounded-lg border border-mint/40 bg-mint/5 p-3 text-sm">
-                  <div className="flex items-center gap-2 text-mint"><CheckCircle2 className="h-4 w-4" /> Reviewed value: <b className="text-ink">{field.display}</b></div>
-                  <div className="mt-1 text-xs text-ink-dim">“{field.revision?.reason}” · v{field.revision?.version} · {fmtTime(field.revision?.created_at)}</div>
+                <div className="border border-mint/40 bg-mint/5 p-3 text-sm" data-testid="review-decision">
+                  <div className="flex flex-wrap items-center gap-2 text-mint"><CheckCircle2 className="h-4 w-4" /> Reviewed value: <Circled on={!decided || winGroup < 0}><b className="text-ink">{field.display}</b></Circled></div>
+                  <p className="pencil-note mt-3" data-testid="pencil-note">✎ “{field.revision?.reason}”</p>
+                  <div className="mono mt-1 text-[10.5px] text-ink-faint">v{field.revision?.version} · {fmtTime(field.revision?.created_at)}</div>
                   {field.had_conflict && <div className="mt-1 text-xs text-ink-faint">Original conflicting candidates are preserved below.</div>}
                 </div>
               )}
@@ -229,13 +238,16 @@ export default function Product() {
                 {field.candidates.map((c) => {
                   const g = groupOf(c.id);
                   const active = (candId ?? field.candidates[0]?.id) === c.id;
+                  const lost = decided && winGroup >= 0 && g !== winGroup;
+                  const won = decided && winGroup >= 0 && g === winGroup;
                   return (
                     <div key={c.id} className={`rounded-lg border p-3 ${active ? "border-evidence bg-evidence/5" : "border-line bg-obsidian/40"}`} data-testid="candidate">
                       <div className="flex items-center justify-between gap-2">
                         {field.had_conflict && <span className="mono rounded bg-steel px-1.5 text-[10px] text-ink-dim">Source {GROUP_TAG[g] ?? "?"}</span>}
-                        <span className="min-w-0 flex-1 truncate font-medium">{candDisplay(c)}</span>
+                        <span className="min-w-0 flex-1 truncate py-1 pl-2 font-medium"><Struck on={lost}><Circled on={won}>{candDisplay(c)}</Circled></Struck></span>
                       </div>
-                      <button className="mt-1.5 block w-full rounded bg-obsidian/70 p-2 text-left font-mono text-[12px] text-ink-dim hover:text-ink" onClick={() => { setCandId(c.id); coachEmit("source-shown"); }} aria-label={`Show source for candidate from ${c.document_name}`}>
+                      <button className="mt-1.5 block w-full rounded bg-obsidian/70 p-2 text-left font-mono text-[12px] text-ink-dim hover:text-ink" onClick={() => { setCandId(c.id); coachEmit("source-shown"); }} aria-label={`Show source for candidate from ${c.document_name}`}
+                        onPointerEnter={(e) => { setCandId(c.id); thread.show(e.currentTarget, threadLabel(c), 220); }} onPointerLeave={thread.hide} onFocus={(e) => thread.show(e.currentTarget, threadLabel(c), 220)} onBlur={thread.hide}>
                         “{c.evidence[0]?.quote ?? c.raw_value}”
                       </button>
                       <dl className="mono mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-[10.5px] text-ink-faint">
@@ -275,7 +287,7 @@ export default function Product() {
                   <p className="mt-1 text-[11px] text-ink-faint">Creates revision v{p.version + 1}; original candidates and evidence are never modified.</p>
                 </div>
               ) : (
-                <div className="rounded-lg border border-violet/40 bg-violet/5 p-3 text-xs text-ink-dim" data-testid="needs-reviewer">
+                <div className="border border-dashed border-ink/50 p-3 text-xs text-ink-dim" data-testid="needs-reviewer">
                   <div>Confirming a value needs the Reviewer role. As <b className="text-ink">{me?.role}</b>, the API refuses this action (403); hiding the form is only a convenience.</div>
                   <button className="btn-violet mt-2 w-full !py-1.5 text-xs" disabled={switching} data-testid="switch-reviewer"
                     onClick={async () => { setSwitching(true); try { await login("reviewer"); } finally { setSwitching(false); } }}>

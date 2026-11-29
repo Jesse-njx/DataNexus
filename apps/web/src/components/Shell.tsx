@@ -9,14 +9,16 @@ import { CommandDrawer } from "./CommandDrawer";
 import { CoachPanel } from "./CoachPanel";
 import { SummaryVoice } from "./SummaryVoice";
 import { Modal, Spinner } from "./ui";
+import { PencilDefs } from "./drafting";
 import { useQueryClient } from "@tanstack/react-query";
 
 export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect width="32" height="32" rx="7" fill="#141B24" stroke="#263241" />
-      <path d="M8 22V10l8 6 8-6v12" fill="none" stroke="#22D3EE" strokeWidth="2.4" strokeLinejoin="round" />
-      <circle cx="16" cy="16" r="2.6" fill="#8B5CF6" />
+      <rect x="1" y="1" width="30" height="30" fill="#0B2D52" stroke="#F1F7FF" strokeWidth="1" />
+      <path d="M1 6h4M1 26h4M27 6h4M27 26h4M6 1v4M26 1v4M6 27v4M26 27v4" stroke="#F1F7FF" strokeWidth="0.8" opacity="0.7" />
+      <path d="M8 22V10l8 6 8-6v12" fill="none" stroke="#F1F7FF" strokeWidth="2" strokeLinejoin="miter" />
+      <circle cx="16" cy="16" r="3.4" fill="none" stroke="#FF4D3D" strokeWidth="1.5" />
     </svg>
   );
 }
@@ -34,7 +36,7 @@ function LatestPipelineLink() {
 }
 
 const navCls = (active: boolean) =>
-  `rounded-md px-3 py-1.5 text-sm transition-colors ${active ? "bg-steel text-ink" : "text-ink-dim hover:text-ink"}`;
+  `px-3 py-1.5 font-mono text-[12px] uppercase tracking-[0.12em] transition-colors border-b ${active ? "border-ink text-ink" : "border-transparent text-ink-dim hover:text-ink"}`;
 
 export function RequireAuth({ children }: { children: ReactNode }) {
   const { me, loading } = useSession();
@@ -51,6 +53,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetting, setResetting] = useState(false);
   const nav = useNavigate();
+  const loc = useLocation();
   const qc = useQueryClient();
 
   const switchRole = async (r: Role) => {
@@ -87,7 +90,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button className="btn-ghost !px-2.5" onClick={() => setMenu((m) => !m)} aria-haspopup="menu" aria-expanded={menu}>
                   <UserRound className="h-4 w-4" />
                   <span className="hidden sm:inline">{me.user.display_name}</span>
-                  <span className="rounded bg-violet/20 px-1.5 font-mono text-[10px] uppercase text-violet-soft">{me.role}</span>
+                  <span className="rounded border border-ink/50 px-1.5 font-mono text-[10px] uppercase text-ink">{me.role}</span>
                 </button>
                 {menu && (
                   <div role="menu" className="panel absolute right-0 mt-2 w-72 !bg-graphite p-2 shadow-2xl">
@@ -124,7 +127,8 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
         )}
       </header>
-      <main className="flex-1">{children}</main>
+      <PencilDefs />
+      <main className="route-rise flex-1" key={loc.pathname.split("/")[1]}>{children}</main>
       <footer className="border-t border-line px-4 py-3 text-center text-[11px] text-ink-faint">
         DataNexus produces evidence-backed data for human review. It is not a customs ruling or a legal compliance guarantee. Demo data is synthetic.
       </footer>

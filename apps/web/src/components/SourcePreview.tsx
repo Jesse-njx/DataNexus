@@ -73,11 +73,11 @@ function PdfView({ url, page, bbox, pageCount }: { url: string; page: number; bb
         </span>
       </div>
       {err && <ErrorBox error={err} />}
-      <div ref={wrapRef} className="relative overflow-hidden rounded-lg border border-line bg-white">
-        <canvas ref={canvasRef} aria-label={`PDF page ${current}`} />
+      <div ref={wrapRef} className="relative overflow-hidden border border-ink/50 bg-[#0B2D52]">
+        <canvas ref={canvasRef} aria-label={`PDF page ${current}`} style={{ filter: "invert(1) grayscale(1) contrast(1.15)", mixBlendMode: "screen" }} />
         {bbox && size && current === page && (
           <div className="pointer-events-none absolute rounded-sm" data-testid="pdf-highlight"
-            style={{ left: bbox[0] * scale - 3, top: bbox[1] * scale - 3, width: (bbox[2] - bbox[0]) * scale + 6, height: (bbox[3] - bbox[1]) * scale + 6, background: "rgba(59,130,246,0.22)", boxShadow: "0 0 0 2px #3B82F6" }} />
+            style={{ left: bbox[0] * scale - 3, top: bbox[1] * scale - 3, width: (bbox[2] - bbox[0]) * scale + 6, height: (bbox[3] - bbox[1]) * scale + 6, background: "rgba(207,234,255,0.22)", boxShadow: "0 0 0 2px #CFEAFF" }} />
         )}
       </div>
     </div>
@@ -90,13 +90,13 @@ function ImageView({ url, filename, chunks, focusChunk, ocr }: { url: string; fi
   const s = nat ? nat.cw / nat.w : 1;
   return (
     <div>
-      <div className="relative">
-        <img src={url} alt={filename} className="w-full rounded-lg border border-line"
+      <div className="relative bg-[#0B2D52]">
+        <img src={url} alt={filename} className="w-full border border-ink/50" style={{ filter: "invert(1) grayscale(1) contrast(1.15)", mixBlendMode: "screen" }}
           onLoad={(e) => { const im = e.currentTarget; setNat({ w: im.naturalWidth, h: im.naturalHeight, cw: im.clientWidth }); }} />
         {nat && lines.map((c) => c.bbox && (
           <div key={c.id} className="pointer-events-none absolute rounded-sm" data-testid={c.id === focusChunk ? "image-ocr-highlight" : undefined}
             style={{ left: c.bbox[0] * s - 2, top: c.bbox[1] * s - 2, width: (c.bbox[2] - c.bbox[0]) * s + 4, height: (c.bbox[3] - c.bbox[1]) * s + 4,
-              boxShadow: c.id === focusChunk ? "0 0 0 2px #3B82F6" : "0 0 0 1px rgba(34,211,238,0.6)", background: c.id === focusChunk ? "rgba(59,130,246,0.22)" : undefined }} />
+              boxShadow: c.id === focusChunk ? "0 0 0 2px #CFEAFF" : "0 0 0 1px rgba(255,255,255,0.6)", background: c.id === focusChunk ? "rgba(207,234,255,0.22)" : undefined }} />
         ))}
       </div>
       {lines.length > 0 ? (

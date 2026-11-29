@@ -23,35 +23,94 @@ body,
 
 body {
   @apply bg-obsidian text-ink font-sans antialiased;
+  /* cyanotype sheet: a living Prussian-blue gradient overprinted with a two-scale drafting grid (10px / 50px) */
+  background-color: #071e38;
   background-image:
-    radial-gradient(1200px 600px at 85% -10%, rgba(139, 92, 246, 0.08), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(34, 211, 238, 0.05), transparent 60%);
+    linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
+    radial-gradient(1400px 800px at 70% -10%, #11447a 0%, transparent 60%),
+    linear-gradient(160deg, #0b2d52 0%, #071e38 100%);
+  background-size: 50px 50px, 50px 50px, 10px 10px, 10px 10px, 100% 100%, 100% 100%;
   background-attachment: fixed;
+  counter-reset: dwg;
+}
+/* registration / crop marks in the sheet corners */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 6px;
+  pointer-events: none;
+  z-index: 45;
+  --m: rgba(255, 255, 255, 0.55);
+  background:
+    linear-gradient(var(--m), var(--m)) 0 0 / 18px 1px, linear-gradient(var(--m), var(--m)) 0 0 / 1px 18px,
+    linear-gradient(var(--m), var(--m)) 100% 0 / 18px 1px, linear-gradient(var(--m), var(--m)) 100% 0 / 1px 18px,
+    linear-gradient(var(--m), var(--m)) 0 100% / 18px 1px, linear-gradient(var(--m), var(--m)) 0 100% / 1px 18px,
+    linear-gradient(var(--m), var(--m)) 100% 100% / 18px 1px, linear-gradient(var(--m), var(--m)) 100% 100% / 1px 18px;
+  background-repeat: no-repeat;
 }
 
-/* restrained industrial texture: a fine engineering grid */
 .grid-texture {
-  background-image:
-    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
-  background-size: 32px 32px;
+  background-image: radial-gradient(900px 500px at 30% 20%, rgba(169, 228, 255, 0.07), transparent 65%);
 }
 
 :focus-visible {
-  outline: 2px solid #22d3ee;
+  outline: 2px solid #ffffff;
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 2px;
 }
 
 @layer components {
+  /* a panel is a drawing frame: hairline, corner ticks, and (when it has a head) a title block strip */
   .panel {
-    @apply rounded-xl border border-line bg-graphite/80 backdrop-blur-sm;
+    @apply relative border bg-graphite/60 backdrop-blur-[2px];
+    border-color: rgba(255, 255, 255, 0.62);
+    border-radius: 0;
+  }
+  .panel::before {
+    content: "";
+    position: absolute;
+    inset: 3px;
+    pointer-events: none;
+    --t: rgba(255, 255, 255, 0.7);
+    background:
+      linear-gradient(var(--t), var(--t)) 0 0 / 7px 1px, linear-gradient(var(--t), var(--t)) 0 0 / 1px 7px,
+      linear-gradient(var(--t), var(--t)) 100% 0 / 7px 1px, linear-gradient(var(--t), var(--t)) 100% 0 / 1px 7px,
+      linear-gradient(var(--t), var(--t)) 0 100% / 7px 1px, linear-gradient(var(--t), var(--t)) 0 100% / 1px 7px,
+      linear-gradient(var(--t), var(--t)) 100% 100% / 7px 1px, linear-gradient(var(--t), var(--t)) 100% 100% / 1px 7px;
+    background-repeat: no-repeat;
+  }
+  .panel:has(> .panel-head) {
+    counter-increment: dwg;
+    padding-bottom: 19px;
+  }
+  .panel:has(> .panel-head)::after {
+    content: "DWG. NO. DN-" counter(dwg, decimal-leading-zero) " \00b7  SCALE \2014  \00b7  SHEET 1/1";
+    @apply font-mono;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    height: 19px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    color: rgba(241, 247, 255, 0.72);
+    border-top: 1px solid rgba(255, 255, 255, 0.45);
+    border-left: 1px solid rgba(255, 255, 255, 0.45);
+    background: rgba(7, 30, 56, 0.55);
+    pointer-events: none;
+    white-space: nowrap;
   }
   .panel-head {
-    @apply flex items-center justify-between gap-3 border-b border-line px-4 py-3;
+    @apply flex items-center justify-between gap-3 border-b px-4 py-3;
+    border-color: rgba(255, 255, 255, 0.4);
   }
   .eyebrow {
-    @apply font-mono text-[11px] uppercase tracking-[0.16em] text-ink-faint;
+    @apply font-mono text-[11px] uppercase tracking-[0.18em] text-ink-dim;
   }
   .h-display {
     @apply font-display font-bold tracking-tight text-ink;
@@ -60,13 +119,13 @@ body {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-primary {
-    @apply btn bg-cyan text-obsidian hover:bg-cyan/90;
+    @apply btn bg-ink font-semibold text-obsidian hover:bg-white;
   }
   .btn-violet {
-    @apply btn bg-violet text-white hover:bg-violet/90;
+    @apply btn border border-ink/70 text-ink hover:bg-ink/10;
   }
   .btn-ghost {
-    @apply btn border border-line bg-steel/60 text-ink hover:border-ink-faint;
+    @apply btn border border-ink/40 bg-transparent text-ink hover:border-ink hover:bg-ink/5;
   }
   .btn-danger {
     @apply btn border border-danger/50 bg-danger/10 text-danger hover:bg-danger/20;
@@ -100,15 +159,15 @@ body {
   display: none;
 }
 .react-flow__controls button {
-  background: #141b24 !important;
-  border-color: #263241 !important;
-  fill: #e6edf5 !important;
+  background: #0b2d52 !important;
+  border-color: rgba(255, 255, 255, 0.4) !important;
+  fill: #f1f7ff !important;
 }
 
 .evidence-mark {
-  background: rgba(59, 130, 246, 0.28);
-  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.8);
-  border-radius: 3px;
+  background: rgba(207, 234, 255, 0.2);
+  box-shadow: 0 0 0 1px rgba(207, 234, 255, 0.95), 0 0 14px rgba(207, 234, 255, 0.45);
+  border-radius: 1px;
   color: #fff;
 }
 
@@ -126,10 +185,10 @@ body {
 @keyframes dn-coach-ring {
   0%,
   100% {
-    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.95), 0 0 0 6px rgba(34, 211, 238, 0.18);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95), 0 0 0 6px rgba(255, 255, 255, 0.18);
   }
   50% {
-    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.95), 0 0 0 10px rgba(34, 211, 238, 0.05);
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95), 0 0 0 10px rgba(255, 255, 255, 0.05);
   }
 }
 [data-coach-target] {
@@ -165,3 +224,55 @@ body {
     page-break-inside: avoid;
   }
 }
+
+/* ---------- drawing language ---------- */
+.callout {
+  @apply font-mono text-[10.5px] uppercase tracking-[0.14em] text-ink-dim;
+}
+.hatch-missing {
+  background-image: repeating-linear-gradient(135deg, rgba(242, 180, 65, 0.3) 0 2px, transparent 2px 7px);
+}
+/* approval stamp: title blocks stamp in like a drawing being checked */
+@keyframes dn-stamp {
+  0% { opacity: 0; transform: rotate(-9deg) scale(1.9); }
+  60% { opacity: 1; transform: rotate(-4deg) scale(0.94); }
+  100% { opacity: 1; transform: rotate(-4deg) scale(1); }
+}
+.stamp {
+  @apply inline-block border-2 px-2 py-0.5 font-mono text-[11px] font-medium uppercase tracking-[0.2em];
+  border-color: currentColor;
+  transform: rotate(-4deg);
+  animation: dn-stamp 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+/* the red pencil: strokes draw themselves */
+@keyframes dn-draw { to { stroke-dashoffset: 0; } }
+.pencil-stroke {
+  fill: none;
+  stroke: #ff4d3d;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: dn-draw 0.7s cubic-bezier(0.6, 0, 0.3, 1) forwards;
+  filter: url(#dn-pencil);
+}
+.pencil-note {
+  @apply font-mono text-[12px] leading-snug;
+  color: #ff4d3d;
+  transform: rotate(-1deg);
+  transform-origin: left center;
+  animation: dn-note 0.5s 0.9s both;
+}
+@keyframes dn-note { from { opacity: 0; clip-path: inset(0 100% 0 0); } to { opacity: 1; clip-path: inset(0 0 0 0); } }
+/* route change */
+@keyframes dn-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.route-rise { animation: dn-rise 0.38s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.thread-path { fill: none; stroke: #cfeaff; stroke-width: 1.25; stroke-dasharray: 1; stroke-dashoffset: 1; animation: dn-draw 0.45s ease-out forwards; filter: drop-shadow(0 0 4px rgba(207, 234, 255, 0.8)); }
+
+/* kinetic headline: lines clip-reveal on load */
+.kin-line { display: block; overflow: hidden; padding-bottom: 0.08em; }
+.kin-line > span { display: inline-block; animation: dn-kin 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes dn-kin { from { transform: translateY(105%); } to { transform: none; } }
+
+/* gesture-mode preview (lib/gesture.js) in the drawing's voice */
+.gm-pip { --gm-accent: #ff4d3d; --gm-line: rgba(255, 255, 255, 0.7); --gm-font: "IBM Plex Mono", ui-monospace, monospace; border-radius: 0 !important; }

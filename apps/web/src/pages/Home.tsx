@@ -8,6 +8,7 @@ import { useCoach } from "../lib/coach";
 import { Graph3D, G3_COLORS, nodeTarget, type G3Edge, type G3Node } from "../components/Graph3D";
 import { WorkSummary } from "../components/WorkSummary";
 import { DataModeBadge, Empty, ErrorBox, ReadinessBar, Spinner, StatusPill } from "../components/ui";
+import { CountUp, ReadinessGauge } from "../components/drafting";
 
 interface Dash {
   kpis: {
@@ -68,11 +69,11 @@ function Kpi({ label, value, sub, how, tone = "ink", testId }: { label: string; 
     <div className="panel p-4" data-testid={testId}>
       <div className="flex items-center justify-between gap-2">
         <span className="eyebrow">{label}</span>
-        <span title={how} aria-label={`How this is computed: ${how}`} className="cursor-help text-ink-faint"><Info className="h-3.5 w-3.5" /></span>
+        <span title={how} aria-label={`How this is computed: ${how}`} tabIndex={0} className="cursor-help text-ink-dim"><Info className="h-3.5 w-3.5" /></span>
       </div>
-      <div className={`mt-2 font-display text-4xl font-bold tabular-nums leading-none ${toneCls[tone]}`}>{value}</div>
+      <div className={`mt-2 font-display text-5xl font-bold tabular-nums leading-none ${toneCls[tone]}`}>{value}</div>
       <div className="mt-1.5 text-xs text-ink-dim">{sub}</div>
-      <div className="mt-2 border-t border-line/70 pt-2 text-[11px] leading-snug text-ink-faint">{how}</div>
+
     </div>
   );
 }
@@ -92,6 +93,7 @@ export default function Home() {
   if (q.error || !d) return <div className="mx-auto max-w-3xl p-6"><ErrorBox error={q.error ?? "Could not load the console"} onRetry={() => q.refetch()} /></div>;
   const k = d.kpis;
   const empty = k.products.value === 0;
+  const blockedProducts = new Set(d.attention.filter((a) => a.kind !== "needs_review").map((a) => a.product_id)).size;
 
   return (
     <div className="mx-auto max-w-[1680px] px-4 py-6">
@@ -113,12 +115,24 @@ export default function Home() {
         </div>
       </div>
 
-      <section className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures">
-        <Kpi label="Products resolved" value={k.products.value} sub={`${k.products.ready} marked ready by a reviewer`} how={k.products.how} testId="kpi-products" />
-        <Kpi label="Fields with evidence" value={<>{k.evidence.value}<span className="text-ink-faint text-2xl">/{k.evidence.of}</span></>} sub="each value quotes its page, row or line" how={k.evidence.how} tone="cyan" testId="kpi-evidence" />
-        <Kpi label="Needs attention" value={k.attention.value} sub={<><span className="text-danger">{k.attention.conflicts} conflict{k.attention.conflicts === 1 ? "" : "s"}</span> · <span className="text-amber">{k.attention.missing} missing</span></>} how={k.attention.how} tone={k.attention.value ? "amber" : "mint"} testId="kpi-attention" />
-        <Kpi label="Required rules passed" value={<>{k.readiness.passed_required}<span className="text-ink-faint text-2xl">/{k.readiness.applicable_required}</span></>} sub={<ReadinessBar passed={k.readiness.passed_required} total={k.readiness.applicable_required} />} how={k.readiness.how} tone="mint" testId="kpi-readiness" />
+      <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+      <section className="panel flex flex-col justify-center px-4 pb-2 pt-3" aria-label="Overall readiness">
+        <div className="flex items-center justify-between">
+          <span className="eyebrow">Fig. 01 — Readiness instrument</span>
+          <span title={k.readiness.how} aria-label={`How this is computed: ${k.readiness.how}`} className="callout cursor-help border border-ink/40 px-1.5">Notes</span>
+        </div>
+        <div className="mx-auto w-full max-w-[460px]">
+          <ReadinessGauge passed={k.readiness.passed_required} total={k.readiness.applicable_required} testId="readiness-gauge"
+            bands={{ ready: k.products.ready, blocked: blockedProducts, review: Math.max(0, k.products.value - k.products.ready - blockedProducts) }} />
+        </div>
       </section>
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2" aria-label="Key figures">
+        <Kpi label="Products resolved" value={<CountUp value={k.products.value} />} sub={`${k.products.ready} marked ready by a reviewer`} how={k.products.how} testId="kpi-products" />
+        <Kpi label="Fields with evidence" value={<><CountUp value={k.evidence.value} /><span className="text-ink-faint text-2xl">/{k.evidence.of}</span></>} sub="each value quotes its page, row or line" how={k.evidence.how} tone="cyan" testId="kpi-evidence" />
+        <Kpi label="Needs attention" value={<CountUp value={k.attention.value} />} sub={<><span className="text-danger">{k.attention.conflicts} conflict{k.attention.conflicts === 1 ? "" : "s"}</span> · <span className="text-amber">{k.attention.missing} missing</span></>} how={k.attention.how} tone={k.attention.conflicts ? "danger" : k.attention.value ? "amber" : "mint"} testId="kpi-attention" />
+        <Kpi label="Required rules passed" value={<><CountUp value={k.readiness.passed_required} /><span className="text-ink-faint text-2xl">/{k.readiness.applicable_required}</span></>} sub={<ReadinessBar passed={k.readiness.passed_required} total={k.readiness.applicable_required} />} how={k.readiness.how} tone="mint" testId="kpi-readiness" />
+      </section>
+      </div>
 
       {empty ? (
         <div className="mt-6"><Empty title="Nothing to review yet">
@@ -130,7 +144,7 @@ export default function Home() {
             <div className="panel-head">
               <div>
                 <h2 className="font-display font-semibold">Product graph · 3D</h2>
-                <div className="text-xs text-ink-faint">Products, fields and source files from database joins. Blue lines are evidence links, red dashed lines are conflicts. Drag to rotate; click a node to open it.</div>
+                <div className="text-xs text-ink-faint">White leader lines are evidence links, red pencil is a conflict. Drag to rotate; click a node to open it.</div>
               </div>
               <Link to="/graph" className="btn-ghost shrink-0 !py-1 text-xs">2D review graph</Link>
             </div>
@@ -141,8 +155,8 @@ export default function Home() {
                 onOpen={(n) => { const t = nodeTarget(n); if (t.route) nav(t.route); else if (t.href) window.open(t.href, "_blank", "noopener"); }} />
             )}
             <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line px-4 py-2">
-              {["product", "material", "dimensions", "origin", "field", "source", "issue"].map((t) => (
-                <span key={t} className="mono flex items-center gap-1 text-[10px] text-ink-dim"><span className="h-2 w-2 rounded-full" style={{ background: G3_COLORS[t] }} />{t === "source" ? "document" : t === "issue" ? "conflict / missing" : t}</span>
+              {["product", "field", "source", "issue", "missing"].map((t) => (
+                <span key={t} className="mono flex items-center gap-1 text-[10px] text-ink-dim"><span className="h-2 w-2 rounded-full" style={{ background: G3_COLORS[t] }} />{t === "source" ? "document" : t === "issue" ? "conflict" : t}</span>
               ))}
             </div>
           </section>
@@ -154,7 +168,7 @@ export default function Home() {
                 {d.funnel.map((f) => (
                   <li key={f.stage} title={f.how}>
                     <div className="flex items-baseline justify-between text-sm"><span className="text-ink-dim">{f.stage}</span><span className="font-display text-lg font-bold tabular-nums">{f.value}</span></div>
-                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-steel"><div className="h-full rounded-full bg-gradient-to-r from-cyan to-violet" style={{ width: `${Math.max(2, (f.value / maxFunnel) * 100)}%` }} /></div>
+                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-steel"><div className="h-full rounded-full bg-ink/85" style={{ width: `${Math.max(2, (f.value / maxFunnel) * 100)}%` }} /></div>
                     <div className="mt-0.5 text-[10.5px] text-ink-faint">{f.how}</div>
                   </li>
                 ))}

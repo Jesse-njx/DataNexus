@@ -216,14 +216,14 @@ export function Scanner({ manufacturerId, canScan }: { manufacturerId?: string; 
               {size && (
                 <svg viewBox={`0 0 ${size.w} ${size.h}`} className="absolute inset-0 h-full w-full" aria-hidden>
                   {res.dropped.map((d, i) => (
-                    <rect key={`d${i}`} x={d.bbox[0]} y={d.bbox[1]} width={d.bbox[2] - d.bbox[0]} height={d.bbox[3] - d.bbox[1]} fill="rgba(240,82,82,0.08)" stroke="#F05252" strokeWidth={Math.max(1.5, size.w / 500)} strokeDasharray="6 4" />
+                    <rect key={`d${i}`} x={d.bbox[0]} y={d.bbox[1]} width={d.bbox[2] - d.bbox[0]} height={d.bbox[3] - d.bbox[1]} fill="rgba(240,82,82,0.08)" stroke="#FF4D3D" strokeWidth={Math.max(1.5, size.w / 500)} strokeDasharray="6 4" />
                   ))}
                   {res.kept.filter((l) => l.bbox).map((l) => {
                     const used = (fieldsByChunk.get(l.chunk_id) ?? []).length > 0;
                     const b = l.bbox!;
                     return (
                       <rect key={l.chunk_id} x={b[0]} y={b[1]} width={b[2] - b[0]} height={b[3] - b[1]}
-                        fill={used ? "rgba(52,211,153,0.18)" : "rgba(34,211,238,0.10)"} stroke={used ? "#10B981" : "#0891B2"}
+                        fill={used ? "rgba(52,211,153,0.18)" : "rgba(255,255,255,0.10)"} stroke={used ? "#10B981" : "#0891B2"}
                         strokeWidth={Math.max(hover === l.chunk_id ? 3 : 1.5, size.w / (hover === l.chunk_id ? 250 : 500))} />
                     );
                   })}

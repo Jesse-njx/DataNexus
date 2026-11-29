@@ -213,6 +213,31 @@ Platform:
 - **Voice input is browser-only and unverified.** The command drawer offers a mic button only where the browser exposes `SpeechRecognition`, and shows a consent notice first, because the browser vendor may process the audio. It was not exercised in the automated tests. Text input always works.
 - **Multi-page web crawling is not implemented.** Web import fetches one page.
 
+## Visual identity: CYANOTYPE / THE RED PENCIL
+
+The front end reads as a technical drawing of a supply chain. Nothing in this layer changes the API or the data model.
+
+- **Tokens** (`apps/web/tailwind.config.js`, `src/styles/index.css`): Prussian blueprint gradient `#0B2D52 → #071E38` under a
+  10 px / 50 px drafting grid with crop marks; panels are drawing frames (white hairline, corner ticks, an auto-numbered
+  `DWG. NO. DN-xx` title block). Colour is rationed: evidence blue-white `#CFEAFF` for source links, reviewer red `#FF4D3D`
+  only for conflicts and corrections, amber `#F2B441` only as the "missing field" hatch.
+- **Extraction scene** (`src/scene/extraction.ts`, Three.js, lazy-loaded): the source files float as an exploded stack, a scan
+  plane sweeps them, and extracted fields fly along leader lines into a record frame; conflicts get a red-pencil ring. On the
+  landing page scroll scrubs the timeline over the bundled sample fixtures; on the Pipeline page it is driven by the real job
+  events (documents from intake, tags from extract samples, rings from the conflicts the resolve stage reports).
+  Pixel ratio is capped at 2, rendering pauses off-screen, and it drops to pixel ratio 1 without trails below 30 fps.
+  Without WebGL (or with `?webgl=0`) the 2D views carry the flow.
+- **Readiness gauge** (`ReadinessGauge` in `src/components/drafting.tsx`): an SVG dial whose needle sweeps to
+  required rules passed ÷ applicable, from the last value it showed, on Home and Readiness & Export.
+- **Red-pencil review**: once a reviewer resolves a conflict, the losing source value is struck through, the winner is circled
+  and the typed reason is pinned as a margin note (Product page); changed cells are circled in the before/after matrix.
+- **Evidence threads**: hovering a value or a source quote draws a leader line to the highlighted source line with its page / row.
+- **Product graph**: the SVG 3D overview is redrawn as blueprint callouts with collision-free labels and zoom-to-fit.
+- **Gesture mode** (Graph → 3D overview, opt-in, off by default): MediaPipe HandLandmarker runs in the browser; the model and
+  WASM are vendored under `apps/web/public/vendor/mediapipe/`. Open palm orbits, a pinch opens the node under the crosshair,
+  Esc exits. No frame leaves the page.
+- Reduced motion resolves every animation to its final state.
+
 ## Tests
 
 The latest results are in TASKS.md.
@@ -227,6 +252,8 @@ cd apps/web && npx playwright test -c playwright.screenshots.config.ts   # scree
 Playwright uses the locally installed Google Chrome when it is present; see `playwright.config.ts`.
 
 ## Third-party licences
+
+Added for the visual layer: three (MIT), gsap (GreenSock standard licence), @mediapipe/tasks-vision and the hand landmarker model (Apache-2.0).
 
 All runtime dependencies are open source:
 - MIT: FastAPI, Starlette, SQLAlchemy, Alembic, pydantic, React, react-router, TanStack Query, @xyflow/react, Tailwind CSS, Vite and BeautifulSoup.
