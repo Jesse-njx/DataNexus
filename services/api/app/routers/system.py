@@ -117,8 +117,7 @@ def put_ws_settings(body: SettingsIn, request: Request, ctx: Ctx = Depends(curre
     return {"settings": ws.settings_json}
 
 
-@router.post("/api/v1/demo/load", status_code=202)
-def load_demo(request: Request, run: bool = True, ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
+def _load_demo(db: Session, request: Request | None, ctx: Ctx, run: bool = True) -> dict:
     """Ingest the bundled synthetic fixtures through the normal upload validation path, then start a pipeline."""
     ctx.require("upload")
     docs = []
@@ -141,14 +140,48 @@ def load_demo(request: Request, run: bool = True, ctx: Ctx = Depends(current), d
     return out
 
 
+def seed_demo_dataset(db: Session) -> bool:
+    """Start-up: a demo visitor of any role should land on real data, so an empty demo workspace gets the bundled
+    files run through the real pipeline (inline, as the sample Analyst). Returns True if it loaded anything."""
+    from ..jobs import executor
+    from ..models import Membership, User
+    from ..services.pipeline import count_documents
+    from ..services.seed import DEMO_SLUG, DEMO_USERS
+    from ..security.auth import Ctx as _Ctx
+
+    ws = db.scalar(select(Workspace).where(Workspace.slug == DEMO_SLUG))
+    if ws is None or count_documents(db, ws.id):
+        return False
+    email = next(e for r, e, _ in DEMO_USERS if r == "analyst")
+    user = db.scalar(select(User).where(User.email == email))
+    if user is None or db.scalar(select(Membership).where(Membership.workspace_id == ws.id, Membership.user_id == user.id)) is None:
+        return False
+    was_sync = executor._sync_mode
+    executor.set_sync(True)
+    try:
+        _load_demo(db, None, _Ctx(user=user, workspace=ws, role="analyst", session=None))  # type: ignore[arg-type]
+    finally:
+        executor.set_sync(was_sync)
+    return True
+
+
+@router.post("/api/v1/demo/load", status_code=202)
+def load_demo(request: Request, run: bool = True, ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
+    return _load_demo(db, request, ctx, run)
+
+
 @router.post("/api/v1/demo/reset")
-def reset_demo(request: Request, ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
+def reset_demo(request: Request, reload: bool = False, ctx: Ctx = Depends(current), db: Session = Depends(get_db)):
+    """reload=true puts the demo dataset straight back (and starts its pipeline), so the workspace is never left empty."""
     ctx.require("reset_demo")
     ws = db.get(Workspace, ctx.workspace_id)
     if not ws.is_demo:
         raise ApiError(403, "forbidden", "Only demo workspaces can be reset.")
     counts = reset_workspace(db, ws)
-    return {"reset": True, "deleted": counts}
+    out: dict = {"reset": True, "deleted": counts}
+    if reload:
+        out["reloaded"] = _load_demo(db, request, ctx)
+    return out
 
 
 @router.get("/api/v1/audit")

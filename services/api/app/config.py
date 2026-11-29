@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     session_ttl_hours: int = 12
     login_rate_limit_per_minute: int = 30
     demo_login_enabled: bool = True
+    seed_demo_data: bool = True  # load the bundled demo files into an empty demo workspace at start-up
     redis_url: str | None = None  # optional; the in-process executor is used without it
 
     # Upload limits

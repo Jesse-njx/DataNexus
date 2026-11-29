@@ -48,6 +48,18 @@ async def lifespan(app: FastAPI):
     finally:
         db.close()
     recover_interrupted()
+    from .config import get_settings as _settings
+
+    if _settings().seed_demo_data:
+        from .routers.system import seed_demo_dataset
+
+        db = SessionLocal()
+        try:
+            seed_demo_dataset(db)
+        except Exception:  # noqa: BLE001 - a failed demo seed must not stop the API from starting
+            logging.getLogger("datanexus").exception("demo dataset seed failed")
+        finally:
+            db.close()
     from .providers.ai import start_monitor, stop_monitor
 
     start_monitor()

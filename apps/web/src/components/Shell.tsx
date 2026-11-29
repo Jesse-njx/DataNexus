@@ -132,15 +132,15 @@ export function Shell({ children }: { children: ReactNode }) {
       <CoachPanel />
       <Modal open={confirmReset} title="Reset demo workspace?" onClose={() => setConfirmReset(false)}>
         <p className="text-sm text-ink-dim">
-          This deletes all documents, products, reviews, pipeline runs and exports in <b className="text-ink">{me?.workspace.name}</b> only. Sample users and
-          the audit log are kept. This cannot be undone.
+          This deletes all documents, products, reviews, pipeline runs and exports in <b className="text-ink">{me?.workspace.name}</b> only, then loads the
+          original demo files again and runs the pipeline on them. Sample users and the audit log are kept. Your own changes cannot be recovered.
         </p>
         <div className="mt-4 flex justify-end gap-2">
           <button className="btn-ghost" onClick={() => setConfirmReset(false)}>Cancel</button>
           <button className="btn-danger" disabled={resetting} onClick={async () => {
             setResetting(true);
             try {
-              await api("/api/v1/demo/reset", { method: "POST" });
+              await api("/api/v1/demo/reset?reload=true", { method: "POST" });
               qc.invalidateQueries();
               setConfirmReset(false);
               nav("/home");

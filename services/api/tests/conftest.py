@@ -26,6 +26,7 @@ os.environ.update(
     AI_BACKUP_MODEL="",
     WEB_FETCH_MIN_INTERVAL_SECONDS="0",
     LOGIN_RATE_LIMIT_PER_MINUTE="100000",
+    SEED_DEMO_DATA="false",
 )
 
 from alembic import command  # noqa: E402
