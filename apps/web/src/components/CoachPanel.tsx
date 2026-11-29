@@ -78,6 +78,17 @@ export function CoachPanel() {
   const [cur, setCur] = useState(0);
   const [box, setBox] = useState<DOMRect | null>(null);
   const targetRef = useRef<Element | null>(null);
+  /** The export link is a plain download: remember the click so the last step can tick it off. */
+  const [downloaded, setDownloaded] = useState(false);
+  useEffect(() => {
+    setDownloaded(false);
+    if (!c.active || c.step !== "done") return;
+    const onClick = (e: MouseEvent) => {
+      if ((e.target as Element | null)?.closest?.('[data-testid="export-download"]')) setDownloaded(true);
+    };
+    document.addEventListener("click", onClick, true);
+    return () => document.removeEventListener("click", onClick, true);
+  }, [c.active, c.step]);
 
   const view = c.active ? describe(c.step, c.facts) : null;
   const todos = view?.todos ?? [];
@@ -132,7 +143,7 @@ export function CoachPanel() {
     };
     // `todos` is rebuilt every render; the step, route and facts are what change it
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [c.active, c.step, c.minimized, c.facts, loc.pathname, loc.search, me?.role]);
+  }, [c.active, c.step, c.minimized, c.facts, loc.pathname, loc.search, me?.role, downloaded]);
 
   if (!c.active || !view) return null;
   const idx = STEP_ORDER.indexOf(c.step);
@@ -290,12 +301,12 @@ export function CoachPanel() {
           title: "Demo complete", page: "Readiness & Export",
           note: <>The file <span className="mono break-all text-ink">{f.exportFile}</span> carries its sources, review status and a DRAFT warning. SHA-256 <span className="mono break-all">{f.exportSha?.slice(0, 16)}…</span>.</>,
           todos: [
-            { text: <>Click <B>Download</B> under the export to save the CSV, and open it.</>, tag: "Download", find: () => visible('[data-testid="export-download"]') },
-            { text: <>Click <B>Back to home</B> below: one conflict (V-200 mass) and one missing field remain, and the 3D graph shows them.</>, optional: true },
+            { text: <>Click <B>Download</B> under the export to save the CSV, and open it.</>, tag: "Download", find: () => visible('[data-testid="export-download"]'), done: () => downloaded },
+            { text: <>Click <B>Back to home</B> at the bottom of this panel: one conflict (V-200 mass) and one missing field remain, and the 3D graph shows them.</> },
           ],
-          result: "That is the whole flow. Restart the demo any time from the ↺ button at the top of this panel.",
-          waitsFor: "nothing — you are done",
-          actions: [{ label: "Back to home", primary: true, onClick: () => nav("/home") }, { label: "Restart demo", onClick: () => c.restart() }],
+          result: "That is the whole flow. Close this panel with ×, or click Restart demo to run it again.",
+          waitsFor: "",
+          actions: [{ label: "Back to home", primary: true, testId: "coach-home", onClick: () => nav("/home") }, { label: "Restart demo", onClick: () => c.restart() }],
         };
     }
   }
@@ -383,7 +394,7 @@ export function CoachPanel() {
           {c.busy ? (
             <div className="flex items-center gap-2 text-xs text-ink"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {c.busy}</div>
           ) : (
-            <div className="mono text-[10.5px] text-ink-faint">Moves on by itself when it sees {view.waitsFor}.</div>
+            <div className="mono text-[10.5px] text-ink-faint">{c.step === "done" ? "Last step: the demo ends here." : `Moves on by itself when it sees ${view.waitsFor}.`}</div>
           )}
           {c.error && <div role="alert" className="rounded border border-danger/40 bg-danger/10 px-2 py-1 text-xs text-danger">{c.error}</div>}
           {view.actions && (
