@@ -1,22 +1,70 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import { CheckCircle2, ChevronDown, ChevronUp, Loader2, RotateCcw, X } from "lucide-react";
+import { Check, CheckCircle2, ChevronDown, ChevronUp, Crosshair, ListOrdered, Loader2, MapPin, MousePointerClick, RotateCcw, X } from "lucide-react";
 import { api } from "../lib/api";
 import { STEP_ORDER, useCoach, type CoachFacts, type StepId } from "../lib/coach";
 import { useSession } from "../lib/session";
 
+/** One thing to do on the page. The first item whose `done()` is false is the current one; its element gets outlined. */
+interface Todo {
+  /** What to do, written as "Click X in Y". */
+  text: ReactNode;
+  /** Short label for the floating "click here" tag next to the outlined element. */
+  tag?: string;
+  /** The element to outline. */
+  find?: () => Element | null;
+  /** True once this item is visibly done on the page (route reached, option picked, text typed). */
+  done?: () => boolean;
+  /** Not required to move on. */
+  optional?: boolean;
+}
+
 interface StepView {
   title: string;
-  body: ReactNode;
-  /** CSS selector of the element to click next; it gets a pulsing outline. */
-  target?: string;
+  /** The page you should be on for this step. */
+  page: string;
+  /** Facts from the real run, shown above the list. */
+  note?: ReactNode;
+  todos: Todo[];
+  /** What you will see after the last click. */
+  result: ReactNode;
   actions?: { label: string; primary?: boolean; onClick: () => void; testId?: string }[];
   /** What the coach waits for, said plainly. */
   waitsFor: string;
 }
 
+/** Short names for the step list. */
+const STEP_NAMES: Record<StepId, string> = {
+  signin: "Sign in as Analyst",
+  clean: "Start from a clean workspace",
+  load: "Load the demo dataset",
+  pipeline: "Watch the pipeline run",
+  graph: "Open the product graph",
+  conflict: "Open the P-100 materials conflict",
+  source: "Show where each value came from",
+  reviewer: "Sign in as Reviewer",
+  review: "Pick a value and confirm it",
+  report: "Open the readiness report",
+  export: "Generate the export",
+  done: "Done",
+};
+
 const secs = (s: number | null | undefined) => (s == null ? "—" : `${s.toFixed(1)} s`);
+
+/** First matching element that is actually laid out (the nav renders twice: desktop and mobile). */
+function visible(sel: string): Element | null {
+  for (const el of Array.from(document.querySelectorAll(sel))) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) return el;
+  }
+  return null;
+}
+const pdfCandidate = () => Array.from(document.querySelectorAll('[data-testid="candidate"]')).find((el) => /\.pdf/i.test(el.textContent ?? "")) ?? null;
+const csvCandidate = () => Array.from(document.querySelectorAll('[data-testid="candidate"]')).find((el) => /\.(csv|xlsx?)/i.test(el.textContent ?? "")) ?? null;
+
+const B = ({ children }: { children: ReactNode }) => <b className="font-semibold text-ink">{children}</b>;
 
 export function CoachPanel() {
   const c = useCoach();
@@ -25,52 +73,103 @@ export function CoachPanel() {
   const loc = useLocation();
   const qc = useQueryClient();
   const [side, setSide] = useState<"right" | "left">("right");
+  const [showAll, setShowAll] = useState(false);
+  /** Index of the current to-do and the outlined element's box, re-read from the page every tick. */
+  const [cur, setCur] = useState(0);
+  const [box, setBox] = useState<DOMRect | null>(null);
+  const targetRef = useRef<Element | null>(null);
 
   const view = c.active ? describe(c.step, c.facts) : null;
+  const todos = view?.todos ?? [];
 
-  // outline the next thing to click
+  // follow the page: which to-do is current, outline its element, and place the "click here" tag
   useEffect(() => {
-    if (!view?.target || c.minimized) return;
+    if (!c.active || c.minimized) {
+      setBox(null);
+      return;
+    }
     let el: Element | null = null;
-    const mark = () => {
-      const found = document.querySelector(view.target!);
-      if (found) {
-        // never sit on top of the thing we ask the presenter to click: dock on the other side
-        const r = found.getBoundingClientRect();
-        setSide(r.left + r.width / 2 > window.innerWidth / 2 ? "left" : "right");
+    let lastIdx = -1;
+    const tick = () => {
+      let idx = todos.findIndex((t) => !t.optional && !(t.done?.() ?? false));
+      if (idx < 0) idx = todos.length - 1;
+      if (idx !== lastIdx) {
+        lastIdx = idx;
+        setCur(idx);
       }
-      if (found === el) return;
-      el?.removeAttribute("data-coach-target");
-      el = found;
+      const found = todos[idx]?.find?.() ?? null;
+      if (found !== el) {
+        el?.removeAttribute("data-coach-target");
+        el = found;
+        targetRef.current = el;
+        if (el) {
+          el.setAttribute("data-coach-target", "");
+          const r = el.getBoundingClientRect();
+          const coachTop = window.innerWidth < 640 ? window.innerHeight - 300 : window.innerHeight;
+          if (r.top < 64 || r.bottom > coachTop) el.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+      }
       if (el) {
-        el.setAttribute("data-coach-target", "");
         const r = el.getBoundingClientRect();
-        const coachTop = window.innerWidth < 640 ? window.innerHeight - 260 : window.innerHeight;
-        if (r.top < 64 || r.bottom > coachTop) el.scrollIntoView({ block: "center", behavior: "smooth" });
+        // never sit on top of the thing we ask the presenter to click: dock on the other side
+        setSide(r.left + r.width / 2 > window.innerWidth / 2 ? "left" : "right");
+        setBox((b) => (b && b.top === r.top && b.left === r.left && b.width === r.width ? b : r));
+      } else {
+        setBox(null);
       }
     };
-    mark();
-    const t = setInterval(mark, 400);
+    tick();
+    const t = setInterval(tick, 250);
+    const onMove = () => tick();
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
     return () => {
       clearInterval(t);
+      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("resize", onMove);
       el?.removeAttribute("data-coach-target");
+      targetRef.current = null;
     };
-  }, [view?.target, c.minimized, loc.pathname]);
+    // `todos` is rebuilt every render; the step, route and facts are what change it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.active, c.step, c.minimized, c.facts, loc.pathname, loc.search, me?.role]);
 
   if (!c.active || !view) return null;
   const idx = STEP_ORDER.indexOf(c.step);
   const total = STEP_ORDER.length - 1;
+  const current = todos[cur];
+
+  function showMe() {
+    const el = targetRef.current;
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.classList.remove("coach-flash");
+    void (el as HTMLElement).offsetWidth;
+    el.classList.add("coach-flash");
+  }
 
   function describe(step: StepId, f: CoachFacts): StepView {
     const product = f.productId ? `/products/${f.productId}` : null;
+    const onIngest = () => loc.pathname === "/ingest";
+    const onCompliance = () => loc.pathname === "/compliance";
     switch (step) {
       case "signin":
-        return { title: "Sign in as Analyst", body: "The demo starts with the Analyst role (Arjun), who loads source files and runs pipelines.", waitsFor: "a signed-in session",
-          actions: [{ label: "Sign in as Analyst", primary: true, onClick: () => c.run("Signing in…", async () => { await login("analyst"); nav("/home"); }) }] };
+        return {
+          title: "Sign in as Analyst", page: "Any page",
+          todos: [{ text: <>Click <B>Sign in as Analyst</B> at the bottom of this panel.</> }],
+          result: "You land on Home as Arjun (Analyst), the role that loads files and runs pipelines.",
+          waitsFor: "a signed-in session",
+          actions: [{ label: "Sign in as Analyst", primary: true, onClick: () => c.run("Signing in…", async () => { await login("analyst"); nav("/home"); }) }],
+        };
       case "clean":
         return {
-          title: "Start from a clean workspace",
-          body: <>This workspace already holds data from an earlier run, so the conflicts may already be resolved. <b className="text-ink">Reset</b> deletes this demo workspace&apos;s documents, products, reviews and exports. Only an Owner may reset, so the coach signs in as Owner, resets, then signs back in as Analyst.</>,
+          title: "Start from a clean workspace", page: "Home",
+          note: "This workspace still holds data from an earlier run, so the conflicts may already be resolved.",
+          todos: [
+            { text: <>Click <B>Reset demo workspace</B> below (recommended). It deletes only this demo workspace&apos;s documents, products, reviews and exports; the coach signs in as Owner to do it, then back as Analyst.</> },
+            { text: <>Or click <B>Keep existing data</B> to continue with what is there.</>, optional: true },
+          ],
+          result: "Home shows 0 products and the coach moves to the next step.",
           waitsFor: "an empty workspace",
           actions: [
             { label: "Reset demo workspace", primary: true, testId: "coach-reset", onClick: () => c.run("Resetting as Owner…", async () => {
@@ -85,33 +184,62 @@ export function CoachPanel() {
         };
       case "load":
         return {
-          title: "Load the sample manufacturer",
-          body: <>{f.cleanNote && <span className="block text-mint">{f.cleanNote}</span>}On Ingest, click <b className="text-ink">Load demo dataset &amp; run pipeline</b>. Seven synthetic files (web page, PDF spec sheet, spreadsheet, a scanned inspection record, two photos, an unrelated newsletter) go through the normal upload checks.</>,
-          target: '[data-testid="load-demo"]',
+          title: "Load the sample manufacturer", page: "Ingest",
+          note: f.cleanNote ? <span className="text-mint">{f.cleanNote}</span> : undefined,
+          todos: [
+            { text: <>Click <B>Ingest</B> in the top bar (or <B>Open Ingest</B> below).</>, tag: "Ingest", find: () => visible('header a[href="/ingest"]'), done: onIngest },
+            { text: <>Click the <B>Load demo dataset &amp; run pipeline</B> button at the top right of the Ingest page.</>, tag: "Load demo dataset", find: () => visible('[data-testid="load-demo"]') },
+          ],
+          result: "Seven synthetic files (web page, PDF spec sheet, spreadsheet, scanned inspection record, two photos, an unrelated newsletter) are uploaded and the Pipeline page opens.",
           waitsFor: "the server to accept the files and start a pipeline job",
           actions: loc.pathname !== "/ingest" ? [{ label: "Open Ingest", primary: true, onClick: () => nav("/ingest") }] : undefined,
         };
       case "pipeline":
-        return { title: "The pipeline is running on the server", body: "Each stage lights up from a real job event streamed over SSE: parsing, local OCR of the scan, extraction, entity resolution and rule checks. Nothing here is animated on a timer.",
-          waitsFor: "the job's terminal event", target: '[data-testid="skip-to-end"]' };
+        return {
+          title: "The pipeline is running on the server", page: "Pipeline",
+          todos: [
+            { text: <>Nothing to click: watch the stages light up, about 10 seconds. Each one is a real job event (parse, OCR, extract, resolve, rule checks).</> },
+            { text: <>In a hurry? Click <B>Skip to end</B> above the stage diagram to jump the replay.</>, tag: "Skip to end (optional)", find: () => visible('[data-testid="skip-to-end"]'), optional: true },
+          ],
+          result: "When the job finishes, the coach shows the elapsed time and the counts.",
+          waitsFor: "the job's terminal event",
+        };
       case "graph": {
         const s = f.summary;
         return {
-          title: "Pipeline finished",
-          body: s ? <>Done in <b className="text-ink">{secs(s.elapsed_seconds)}</b> (job timestamps): {s.documents_parsed}/{s.documents_total} documents parsed, <b className="text-ink">{s.fields_with_evidence}</b> fields extracted with a source quote, <b className="text-danger">{s.conflicts}</b> in conflict, <b className="text-amber">{s.missing}</b> required field missing. Click <b className="text-ink">Continue to product graph</b>.</> : "Click Continue to product graph.",
-          target: '[data-testid="to-graph"]', waitsFor: "you to open the graph",
+          title: "Pipeline finished", page: "Pipeline",
+          note: s ? <>Done in <B>{secs(s.elapsed_seconds)}</B> (job timestamps): {s.documents_parsed}/{s.documents_total} documents parsed, <B>{s.fields_with_evidence}</B> fields extracted with a source quote, <b className="text-danger">{s.conflicts}</b> in conflict, <b className="text-amber">{s.missing}</b> required field missing.</> : undefined,
+          todos: [{ text: <>Click <B>Continue to product graph</B> under the stage diagram.</>, tag: "Continue to product graph", find: () => visible('[data-testid="to-graph"]') }],
+          result: "The Graph page opens: 3 products, their source files and the supplier.",
+          waitsFor: "you to open the graph",
         };
       }
       case "conflict":
-        return { title: "Find the contradiction", body: <>Red dashed <span className="text-danger">contradicts</span> edges are fields where sources disagree. In the list on the right, click <b className="text-ink">Review →</b> next to <b className="text-ink">P-100 materials</b>.</>,
-          target: '[data-testid="review-materials"]', waitsFor: "the P-100 materials field to open" };
+        return {
+          title: "Find the contradiction", page: "Graph",
+          note: <>Red dashed <span className="text-danger">contradicts</span> lines in the graph are fields where two sources disagree.</>,
+          todos: [{ text: <>In the <B>Conflicts</B> list on the right, find <B>P-100 · materials</B> and click its <B>Review →</B> link.</>, tag: "Review → P-100 materials", find: () => visible('[data-testid="review-materials"]') }],
+          result: "The P-100 product page opens with the materials field selected.",
+          waitsFor: "the P-100 materials field to open",
+        };
       case "source":
-        return { title: "Two sources, two answers", body: <>The PDF spec sheet says stainless steel 316, the spreadsheet says cast iron. Both are kept. Click <b className="text-ink">a quote</b> on a candidate to see the exact PDF line or spreadsheet row it came from.</>,
-          target: '[data-testid="candidate"] button', waitsFor: "you to open a source", actions: [{ label: "Skip", onClick: c.next }] };
+        return {
+          title: "Two sources, two answers", page: "Product P-100 · materials",
+          note: "The PDF spec sheet says stainless steel 316; the spreadsheet says cast iron. Both readings are kept.",
+          todos: [
+            { text: <>On the <B>PDF</B> card (northbridge-spec-sheet.pdf), click the grey quote box with the text in quotation marks.</>, tag: "Click the quote", find: () => pdfCandidate()?.querySelector("button") ?? visible('[data-testid="candidate"] button') },
+            { text: <>Click the quote on the <B>spreadsheet</B> card too, to see the exact row.</>, find: () => csvCandidate()?.querySelector("button") ?? null, optional: true },
+          ],
+          result: "The source preview jumps to the page line (PDF, boxed in blue) or the spreadsheet row the value came from.",
+          waitsFor: "you to open a source",
+          actions: [{ label: "Skip", onClick: c.next }],
+        };
       case "reviewer":
         return {
-          title: "Sign in as Reviewer to confirm",
-          body: <>Confirming a value needs the Reviewer role. As {me?.role === "analyst" ? "Analyst" : me?.role}, the API answers 403. This is a real sign-in as Rosa (Reviewer); you stay on this field.</>,
+          title: "Sign in as Reviewer to confirm", page: "Product P-100 · materials",
+          note: <>Confirming a value needs the Reviewer role. As {me?.role === "analyst" ? "Analyst" : me?.role}, the API answers 403.</>,
+          todos: [{ text: <>Click <B>Sign in as Reviewer</B> below, or the same button in the grey box on the page. This is a real sign-in as Rosa; you stay on this field.</>, tag: "Sign in as Reviewer", find: () => visible('[data-testid="switch-reviewer"]') }],
+          result: "The header shows Rosa (Reviewer) and the review form appears under the candidates.",
           waitsFor: "a Reviewer session",
           actions: [{ label: "Sign in as Reviewer", primary: true, testId: "coach-reviewer", onClick: () => c.run("Signing in as Reviewer…", async () => {
             const back = loc.pathname + loc.search;
@@ -119,42 +247,81 @@ export function CoachPanel() {
             nav(back, { replace: true });
           }) }],
         };
-      case "review":
-        return { title: "Decide, and say why", body: <>Choose <b className="text-ink">Use this value</b> on the PDF candidate, type a reason (for example &ldquo;PDF data sheet is the controlled document&rdquo;), then click <b className="text-ink">Confirm materials as reviewed</b>.</>,
-          target: '[data-testid="confirm-review"]', waitsFor: "the server to save a new revision" };
+      case "review": {
+        const radio = () => pdfCandidate()?.querySelector<HTMLInputElement>('input[type="radio"]') ?? null;
+        const reason = () => document.querySelector<HTMLTextAreaElement>("textarea#reason");
+        return {
+          title: "Decide, and say why", page: "Product P-100 · materials",
+          todos: [
+            { text: <>On the <B>PDF</B> card, tick <B>Use this value</B> (the round button at the bottom of the card).</>, tag: "Use this value", find: () => radio()?.closest("label") ?? null, done: () => !!radio()?.checked },
+            { text: <>In the <B>Reason</B> box below the cards, type why, e.g. &ldquo;PDF data sheet is the controlled document&rdquo; (at least 5 characters).</>, tag: "Type a reason", find: () => reason(), done: () => (reason()?.value.trim().length ?? 0) >= 5 },
+            { text: <>Click <B>Confirm materials as reviewed</B>.</>, tag: "Confirm materials", find: () => visible('[data-testid="confirm-review"]') },
+          ],
+          result: "A new revision is saved with your reason; the field turns Reviewed and readiness goes up.",
+          waitsFor: "the server to save a new revision",
+        };
+      }
       case "report": {
         const r = f.review;
         return {
-          title: "Saved, with an audit trail",
-          body: <>{r ? <>Revision v{r.version} saved for <span className="mono">{r.field}</span>. Required rules passed moved from <b className="text-ink">{r.before}</b> to <b className="text-ink">{r.after}</b>. Both candidates are still kept. </> : null}Next, open the one-page readiness report for this product.</>,
-          target: '[data-testid="open-report"]', waitsFor: "you to open the report",
+          title: "Saved, with an audit trail", page: "Product P-100",
+          note: r ? <>Revision v{r.version} saved for <span className="mono">{r.field}</span>. Required rules passed moved from <B>{r.before}</B> to <B>{r.after}</B>. Both candidates are still kept.</> : undefined,
+          todos: [{ text: <>Click <B>Open readiness report</B> below, or <B>Readiness report</B> in the product&apos;s left column.</>, tag: "Readiness report", find: () => visible('[data-testid="open-report"]') }],
+          result: "A one-page, printable report for P-100 opens; every row comes from the database.",
+          waitsFor: "you to open the report",
           actions: product ? [{ label: "Open readiness report", primary: true, onClick: () => nav(`${product}/report`) }] : undefined,
         };
       }
       case "export":
-        return { title: "Hand it to someone", body: <>Every row of the report comes from the database and it prints to one page. Last step: on <b className="text-ink">Readiness &amp; export</b>, click <b className="text-ink">Preview export</b>, then <b className="text-ink">Confirm &amp; generate</b>.</>,
-          target: loc.pathname === "/compliance" ? '[data-testid="export-preview"], [data-testid="export-generate"]' : undefined, waitsFor: "the export job to finish",
-          actions: loc.pathname !== "/compliance" ? [{ label: "Open Readiness & export", primary: true, onClick: () => nav("/compliance") }] : undefined };
+        return {
+          title: "Hand it to someone", page: onCompliance() ? "Readiness & Export" : "Readiness report → Readiness & Export",
+          todos: [
+            { text: <>On the report, click <B>Download HTML</B> (top right) to save it.</>, find: () => visible('[data-testid="report-download"]'), optional: true },
+            { text: <>Click <B>Readiness &amp; Export</B> in the top bar (or <B>Open Readiness &amp; export</B> below).</>, tag: "Readiness & Export", find: () => visible('header a[href="/compliance"]'), done: onCompliance },
+            { text: <>In the export box on the right, keep CSV and Draft selected, then click <B>Preview export</B>.</>, tag: "Preview export", find: () => visible('[data-testid="export-preview"]'), done: () => !!visible('[data-testid="export-generate"]') },
+            { text: <>Check the preview, then click <B>Confirm &amp; generate draft CSV</B>.</>, tag: "Confirm & generate", find: () => visible('[data-testid="export-generate"]') },
+          ],
+          result: "The server writes the CSV and shows its file name and SHA-256.",
+          waitsFor: "the export job to finish",
+          actions: loc.pathname !== "/compliance" ? [{ label: "Open Readiness & export", primary: true, onClick: () => nav("/compliance") }] : undefined,
+        };
       case "done":
         return {
-          title: "Demo complete",
-          body: <>The file <span className="mono break-all text-ink">{f.exportFile}</span> carries its sources, review status and a DRAFT warning. SHA-256 <span className="mono break-all">{f.exportSha?.slice(0, 16)}…</span>. Download it and open it. The home screen now shows the reviewed field.</>,
-          target: '[data-testid="export-download"]', waitsFor: "nothing — you are done",
+          title: "Demo complete", page: "Readiness & Export",
+          note: <>The file <span className="mono break-all text-ink">{f.exportFile}</span> carries its sources, review status and a DRAFT warning. SHA-256 <span className="mono break-all">{f.exportSha?.slice(0, 16)}…</span>.</>,
+          todos: [
+            { text: <>Click <B>Download</B> under the export to save the CSV, and open it.</>, tag: "Download", find: () => visible('[data-testid="export-download"]') },
+            { text: <>Click <B>Back to home</B> below: one conflict (V-200 mass) and one missing field remain, and the 3D graph shows them.</>, optional: true },
+          ],
+          result: "That is the whole flow. Restart the demo any time from the ↺ button at the top of this panel.",
+          waitsFor: "nothing — you are done",
           actions: [{ label: "Back to home", primary: true, onClick: () => nav("/home") }, { label: "Restart demo", onClick: () => c.restart() }],
         };
     }
   }
 
+  const pointer = box && current?.tag && !c.minimized ? createPortal(
+    <div className="no-print pointer-events-none fixed z-[45] flex items-center gap-1.5 rounded-full bg-ink px-2.5 py-1 text-[11.5px] font-semibold text-obsidian shadow-xl coach-tag"
+      data-testid="coach-pointer"
+      style={box.top > 46
+        ? { top: box.top - 32, right: Math.max(8, window.innerWidth - box.right) }
+        : { top: box.bottom + 8, right: Math.max(8, window.innerWidth - box.right) }}>
+      <MousePointerClick className="h-3.5 w-3.5" aria-hidden />
+      <span>{todos.filter((t) => !t.optional).length > 1 || current.optional ? `${cur + 1}. ` : ""}{current.tag}</span>
+    </div>, document.body) : null;
+
   return (
     <>
+    {pointer}
     {/* on phones the coach docks over the bottom of the page: add room so the last buttons can scroll above it */}
-    {!c.minimized && <div className="h-80 sm:hidden" aria-hidden />}
+    {!c.minimized && <div className="h-96 sm:hidden" aria-hidden />}
     <aside aria-label="Live demo coach" data-testid="coach"
-      className={`no-print fixed inset-x-2 bottom-2 z-40 rounded-xl border border-ink-faint bg-graphite/95 shadow-2xl backdrop-blur sm:inset-x-auto sm:bottom-4 sm:w-[360px] ${side === "left" ? "sm:left-4" : "sm:right-4"}`}>
+      className={`no-print fixed inset-x-2 bottom-2 z-40 flex max-h-[min(78vh,640px)] flex-col rounded-xl border border-ink-faint bg-graphite/95 shadow-2xl backdrop-blur sm:inset-x-auto sm:bottom-4 sm:w-[380px] ${side === "left" ? "sm:left-4" : "sm:right-4"}`}>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
         <span className="h-2 w-2 rounded-full bg-ink pulse-soft" aria-hidden />
         <span className="eyebrow !text-ink">Live demo · step {Math.min(idx + 1, total)} of {total}</span>
         <div className="ml-auto flex items-center gap-0.5">
+          <button className={`rounded p-1 hover:text-ink ${showAll ? "text-ink" : "text-ink-faint"}`} onClick={() => setShowAll((v) => !v)} aria-label="All steps" aria-expanded={showAll} title="All steps"><ListOrdered className="h-3.5 w-3.5" /></button>
           <button className="rounded p-1 text-ink-faint hover:text-ink" onClick={() => c.restart()} aria-label="Restart demo" title="Restart demo"><RotateCcw className="h-3.5 w-3.5" /></button>
           <button className="rounded p-1 text-ink-faint hover:text-ink" onClick={() => c.setMinimized(!c.minimized)} aria-label={c.minimized ? "Expand coach" : "Minimise coach"}>
             {c.minimized ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
@@ -162,18 +329,61 @@ export function CoachPanel() {
           <button className="rounded p-1 text-ink-faint hover:text-ink" onClick={c.stop} aria-label="Close live demo"><X className="h-4 w-4" /></button>
         </div>
       </div>
-      <div className="h-1 bg-steel" aria-hidden><div className="h-full bg-ink transition-all duration-500" style={{ width: `${(Math.min(idx, total) / total) * 100}%` }} /></div>
+      <div className="h-1 shrink-0 bg-steel" aria-hidden><div className="h-full bg-ink transition-all duration-500" style={{ width: `${(Math.min(idx, total) / total) * 100}%` }} /></div>
       {!c.minimized && (
-        <div className="space-y-2 px-3 py-3" aria-live="polite">
+        <div className="min-h-0 space-y-2.5 overflow-y-auto px-3 py-3" aria-live="polite">
+          {showAll && (
+            <ol className="fade-in space-y-0.5 rounded-lg border border-line bg-obsidian/50 p-2 text-[12px]" data-testid="coach-steps">
+              {STEP_ORDER.slice(0, total).map((s, i) => (
+                <li key={s} className={`flex items-center gap-2 rounded px-1.5 py-0.5 ${i === idx ? "bg-steel text-ink" : i < idx ? "text-ink-faint" : "text-ink-dim"}`}>
+                  <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full text-[9.5px] font-bold ${i < idx ? "bg-mint/20 text-mint" : i === idx ? "bg-ink text-obsidian" : "border border-line"}`}>{i < idx ? <Check className="h-2.5 w-2.5" /> : i + 1}</span>
+                  <span className={i < idx ? "line-through decoration-ink-faint/60" : ""}>{STEP_NAMES[s]}</span>
+                </li>
+              ))}
+            </ol>
+          )}
           <div className="flex items-start gap-2">
             {c.step === "done" ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-mint" /> : null}
             <h2 className="font-display text-[15px] font-semibold leading-snug" data-testid="coach-title">{view.title}</h2>
           </div>
-          <p className="text-[13px] leading-relaxed text-ink-dim">{view.body}</p>
+          <div className="mono flex items-center gap-1.5 text-[10.5px] uppercase tracking-wider text-ink-faint">
+            <MapPin className="h-3 w-3" aria-hidden /> On: <span className="text-ink-dim">{view.page}</span>
+          </div>
+          {view.note && <p className="text-[12.5px] leading-relaxed text-ink-dim">{view.note}</p>}
+          <ol className="space-y-1.5" data-testid="coach-todos">
+            {todos.map((t, i) => {
+              const isCur = i === cur;
+              const isDone = !isCur && !t.optional && (t.done?.() ?? false);
+              return (
+                <li key={i} data-current={isCur || undefined}
+                  className={`flex gap-2 rounded-lg px-2 py-1.5 text-[13px] leading-snug transition-colors ${isCur ? "bg-steel/80 text-ink-dim ring-1 ring-ink-faint/50" : isDone ? "text-ink-faint" : "text-ink-dim"}`}>
+                  <span className={`mt-px grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10.5px] font-bold ${isDone ? "bg-mint/20 text-mint" : isCur ? "bg-ink text-obsidian" : "border border-line text-ink-faint"}`}>
+                    {isDone ? <Check className="h-3 w-3" /> : i + 1}
+                  </span>
+                  <span className={`min-w-0 ${isDone ? "line-through decoration-ink-faint/60" : ""}`}>
+                    {t.optional && <span className="mono mr-1 rounded bg-steel px-1 text-[9.5px] uppercase text-ink-faint">optional</span>}
+                    {t.text}
+                    {isCur && t.find && (
+                      <span className="mt-1 flex items-center gap-1 text-[11px] text-ink-faint">
+                        <MousePointerClick className="h-3 w-3" aria-hidden />
+                        {targetRef.current ? "Outlined on the page." : "Not on screen yet."}
+                        {targetRef.current && <button className="ml-1 inline-flex items-center gap-0.5 underline-offset-2 hover:text-ink hover:underline" onClick={showMe} data-testid="coach-show-me"><Crosshair className="h-3 w-3" /> Show me</button>}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="border-l-2 border-line pl-2 text-[12px] leading-snug text-ink-faint"><span className="text-ink-dim">Then:</span> {view.result}</p>
+        </div>
+      )}
+      {!c.minimized && (
+        <div className="shrink-0 space-y-2 border-t border-line px-3 py-2.5">
           {c.busy ? (
             <div className="flex items-center gap-2 text-xs text-ink"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {c.busy}</div>
           ) : (
-            <div className="mono text-[10.5px] text-ink-faint">Waiting for {view.waitsFor}.</div>
+            <div className="mono text-[10.5px] text-ink-faint">Moves on by itself when it sees {view.waitsFor}.</div>
           )}
           {c.error && <div role="alert" className="rounded border border-danger/40 bg-danger/10 px-2 py-1 text-xs text-danger">{c.error}</div>}
           {view.actions && (

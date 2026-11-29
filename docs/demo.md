@@ -4,7 +4,7 @@ Start the stack with `./scripts/demo.sh`, then open http://localhost:5174.
 
 ## Guided path (recommended; this is what to film)
 
-Click **Start live demo**. A coach panel in the bottom corner says what to click next; it advances only on real events (API success, job finished, session role, route). It is covered by the Playwright test `guided live demo` in `apps/web/e2e/demo.spec.ts`.
+Click **Start live demo**. A coach panel in the bottom corner lists, for each step, the page you should be on and numbered clicks ("Click X in Y"); the current click is outlined on the page with a small tag naming it, **Show me** scrolls to it, and the list icon in the panel header shows all 11 steps with progress. Sub-steps tick off from what is actually on the page (the radio picked, the reason typed, the preview open); it advances only on real events (API success, job finished, session role, route). It is covered by the Playwright test `guided live demo` in `apps/web/e2e/demo.spec.ts`.
 
 1. **Start live demo** on `/`: real sign-in as Analyst (Arjun), lands on the operator console `/home`.
 2. If the workspace already has data, the coach offers **Reset demo workspace** (signs in as Owner, resets, signs back in as Analyst). On an empty workspace this step passes by itself.
