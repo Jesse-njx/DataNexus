@@ -235,6 +235,24 @@ body {
   z-index: 1;
 }
 
+/* "Show me": one strong pulse on the outlined element */
+@keyframes dn-coach-flash {
+  0% { box-shadow: 0 0 0 2px rgb(var(--dn-focus) / 1), 0 0 0 0 rgb(var(--dn-focus) / 0.6); }
+  100% { box-shadow: 0 0 0 2px rgb(var(--dn-focus) / 0.95), 0 0 0 22px rgb(var(--dn-focus) / 0); }
+}
+[data-coach-target].coach-flash {
+  animation: dn-coach-flash 0.7s var(--ease) 2, dn-coach-ring 1.4s ease-in-out 1.4s infinite;
+}
+/* the floating "click here" tag next to the outlined element */
+@keyframes dn-coach-tag {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+.coach-tag {
+  animation: dn-coach-tag 1.4s ease-in-out infinite;
+  transition: top 160ms var(--ease), right 160ms var(--ease);
+}
+
 /* printable readiness report */
 .paper {
   background: #fff;

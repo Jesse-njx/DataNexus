@@ -118,6 +118,8 @@ test("guided live demo", async ({ page }) => {
   await coach.getByRole("button", { name: "Open Ingest" }).click();
   await page.waitForURL("**/ingest");
   await expect(page.locator('[data-testid="load-demo"][data-coach-target]')).toBeVisible();
+  await expect(page.getByTestId("coach-pointer")).toContainText("Load demo dataset");
+  await expect(coach.locator('[data-current]')).toContainText("Load demo dataset & run pipeline");
   await page.getByTestId("load-demo").click();
   await page.waitForURL("**/pipeline/**");
   await expect(title).toHaveText("Pipeline finished", { timeout: 60_000 });
@@ -145,8 +147,12 @@ test("guided live demo", async ({ page }) => {
   await expect(page.getByRole("button", { name: /Rosa/ })).toBeVisible();
   expect(page.url()).toBe(productUrl);
 
+  // the coach walks through the three sub-steps, following what is actually on the page
+  await expect(page.getByTestId("coach-pointer")).toContainText("Use this value");
   await pdfCand.getByLabel("Use this value").check();
+  await expect(page.getByTestId("coach-pointer")).toContainText("Type a reason");
   await page.getByLabel(/Reason/).fill("PDF data sheet is the controlled document; CSV export is outdated");
+  await expect(page.getByTestId("coach-pointer")).toContainText("Confirm materials");
   await page.getByTestId("confirm-review").click();
   await expect(title).toHaveText("Saved, with an audit trail");
   await expect(coach).toContainText("Revision v2");
@@ -168,7 +174,9 @@ test("guided live demo", async ({ page }) => {
 
   await coach.getByRole("button", { name: "Open Readiness & export" }).click();
   await page.waitForURL("**/compliance");
+  await expect(page.getByTestId("coach-pointer")).toContainText("Preview export");
   await page.getByTestId("export-preview").click();
+  await expect(page.getByTestId("coach-pointer")).toContainText("Confirm & generate");
   await page.getByTestId("export-generate").click();
   await expect(title).toHaveText("Demo complete", { timeout: 20_000 });
   await expect(coach).toContainText("SHA-256");
