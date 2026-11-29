@@ -180,6 +180,13 @@ test("guided live demo", async ({ page }) => {
   await page.getByTestId("export-generate").click();
   await expect(title).toHaveText("Demo complete", { timeout: 20_000 });
   await expect(coach).toContainText("SHA-256");
+  // the last step ticks off the download and points at "Back to home"
+  await expect(page.getByTestId("coach-pointer")).toContainText("Download");
+  const csvDl = page.waitForEvent("download");
+  await page.getByTestId("export-download").click();
+  await csvDl;
+  await expect(coach.locator("[data-current]")).toContainText("Back to home");
+  await expect(page.getByTestId("coach-pointer")).toHaveCount(0);
 
   await coach.getByRole("button", { name: "Back to home" }).click();
   await page.waitForURL("**/home");
