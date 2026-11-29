@@ -7,7 +7,6 @@ import { useSession } from "../lib/session";
 import { coachEmit } from "../lib/coach";
 import type { DocumentRow, ProductDetail, ProductSummary } from "../lib/types";
 import { Empty, ErrorBox, ReadinessBar, Spinner, Stat, StatusPill } from "../components/ui";
-import { Circled, CountUp, ReadinessGauge } from "../components/drafting";
 
 const REQ = ["name", "materials", "mass", "country_of_origin"] as const;
 const FORMATS = [
@@ -94,7 +93,6 @@ export default function Compliance() {
       .map((f) => ({ p: d, f, kind: f.status === "conflict" ? "conflict" : f.status === "missing" ? "missing" : "needs review" })),
   );
   const docs = docsQ.data?.items ?? [];
-  const blocked = products.filter((p) => p.field_counts.conflict > 0 || p.field_counts.missing > 0).length;
   const populated = ds.flatMap((d) => d.fields.filter((f) => f.value != null || f.status === "conflict"));
   const withEvidence = populated.filter((f) => f.candidates.some((c) => c.evidence.length) || f.status === "reviewed");
   const unresolvedFilter = params.get("filter") === "unresolved";
@@ -105,25 +103,16 @@ export default function Compliance() {
         <div>
           <div className="eyebrow">Step 4 · Trade readiness &amp; export</div>
           <h1 className="h-display mt-1 text-3xl sm:text-4xl">Ready means reviewed.</h1>
+          <p className="mt-1 max-w-3xl text-sm text-ink-dim">Readiness = required rules passed ÷ applicable required rules of the illustrative <span className="mono">demo-ca-export@1.0.0</span> ruleset. It measures data completeness for review — it is not legal compliance and nothing here is submitted to customs.</p>
         </div>
-        <span className="callout cursor-help border border-ink/40 px-2 py-1" tabIndex={0} title="Readiness = required rules passed ÷ applicable required rules of the illustrative demo-ca-export@1.0.0 ruleset. It measures data completeness for review — it is not legal compliance and nothing here is submitted to customs.">Notes · how readiness is computed</span>
       </div>
 
-      <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-        <section className="panel flex flex-col justify-center px-4 pb-2 pt-3" aria-label="Overall readiness">
-          <span className="eyebrow">Fig. 01 — Readiness instrument</span>
-          <div className="mx-auto w-full max-w-[460px]">
-            <ReadinessGauge passed={totPass} total={totApp} testId="readiness-gauge" caption="demo-ca-export@1.0.0 · data completeness for review, not legal compliance"
-              bands={{ ready, blocked: blocked, review: Math.max(0, products.length - ready - blocked) }} />
-          </div>
-        </section>
-        <section className="grid grid-cols-2 gap-4">
-          <div className="panel p-4"><Stat label="Required rules passed" value={<span data-testid="total-readiness">{totPass}<span className="text-ink-faint">/{totApp}</span></span>} sub="summed over all products" /></div>
-          <div className="panel p-4"><Stat label="Products ready" value={`${ready}/${products.length}`} tone={ready === products.length ? "mint" : "ink"} sub="marked by a reviewer" /></div>
-          <div className="panel p-4"><Stat label="Open issues" value={<CountUp value={issues.length} />} tone={issues.some((i) => i.kind === "conflict") ? "danger" : issues.length ? "amber" : "mint"} sub="conflict · missing · unreviewed" /></div>
-          <div className="panel p-4"><Stat label="Evidence coverage" value={populated.length ? <CountUp value={Math.round((withEvidence.length / populated.length) * 100)} suffix="%" /> : "—"} tone="cyan" sub={`${withEvidence.length}/${populated.length} populated fields`} /></div>
-        </section>
-      </div>
+      <section className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <div className="panel p-4"><Stat label="Required rules passed" value={<span data-testid="total-readiness">{totPass}<span className="text-ink-faint">/{totApp}</span></span>} sub="summed over all products" /></div>
+        <div className="panel p-4"><Stat label="Products ready" value={`${ready}/${products.length}`} tone={ready === products.length ? "mint" : "ink"} sub="marked by a reviewer" /></div>
+        <div className="panel p-4"><Stat label="Open issues" value={issues.length} tone={issues.length ? "amber" : "mint"} sub="conflict · missing · unreviewed" /></div>
+        <div className="panel p-4"><Stat label="Evidence coverage" value={populated.length ? `${Math.round((withEvidence.length / populated.length) * 100)}%` : "—"} tone="cyan" sub={`${withEvidence.length}/${populated.length} populated fields`} /></div>
+      </section>
 
       {/* before / after */}
       <section className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0" aria-label="Before and after">
@@ -150,12 +139,7 @@ export default function Compliance() {
                     <td className="mono px-4 py-2 text-[12px] text-ink-dim">{fp}</td>
                     {ds.map((d) => {
                       const f = d.fields.find((x) => x.field_path === fp)!;
-                      // a cell a reviewer changed carries the red-pencil circle; an unresolved conflict is hatched in red, missing in amber
-                      return (
-                        <td key={d.id} className={`px-3 py-2 ${f.status === "missing" ? "hatch-missing" : ""}`}>
-                          <Circled on={f.status === "reviewed" && f.had_conflict}><StatusPill status={f.status} label={f.status === "reviewed" ? "✓ reviewed" : undefined} /></Circled>
-                        </td>
-                      );
+                      return <td key={d.id} className="px-3 py-2"><StatusPill status={f.status} label={f.status === "reviewed" ? "✓ reviewed" : undefined} /></td>;
                     })}
                   </tr>
                 ))}
@@ -193,7 +177,7 @@ export default function Compliance() {
                     </div>
                     <div className="space-y-1.5">
                       {d?.classification_candidates?.map((c: any) => (
-                        <div key={c.id} className="border border-dashed border-ink/40 p-2 text-[11.5px]">
+                        <div key={c.id} className="rounded-lg border border-violet/30 bg-violet/5 p-2 text-[11.5px]">
                           <div className="flex items-center justify-between gap-2"><span className="mono text-violet-soft">{c.code}</span><StatusPill status={c.status} /></div>
                           <div className="mt-0.5 text-ink-faint">{c.label}</div>
                         </div>

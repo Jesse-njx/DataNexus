@@ -12,8 +12,6 @@ import { useSession } from "../lib/session";
 import { DataModeBadge, ErrorBox, Stat, StatusPill } from "../components/ui";
 import { WorkSummary, type WorkSummaryData } from "../components/WorkSummary";
 import { coachEmit } from "../lib/coach";
-import { ExtractionStage } from "../components/ExtractionStage";
-import type { SceneField } from "../scene/extraction";
 
 const LABEL: Record<Stage, string> = {
   intake: "Intake",
@@ -27,24 +25,24 @@ const LABEL: Record<Stage, string> = {
 };
 
 const STATUS_COLOR: Record<string, string> = {
-  pending: "#3F6592",
-  running: "#CFEAFF",
-  succeeded: "#F1F7FF",
-  partial: "#F2B441",
-  error: "#FF4D3D",
-  skipped: "#7FA0C6",
-  waiting: "#B4CBE6",
-  idle: "#3F6592",
+  pending: "#263241",
+  running: "#22D3EE",
+  succeeded: "#34D399",
+  partial: "#F59E0B",
+  error: "#F05252",
+  skipped: "#64748B",
+  waiting: "#8B5CF6",
+  idle: "#263241",
 };
 
 type StageNodeData = { view: StageView; selected: boolean; onSelect: (s: Stage) => void };
 
 const StageNode = memo(function StageNode({ data }: NodeProps) {
   const { view, selected, onSelect } = data as unknown as StageNodeData;
-  const color = STATUS_COLOR[view.status] ?? "#3F6592";
+  const color = STATUS_COLOR[view.status] ?? "#263241";
   return (
     <button onClick={() => onSelect(view.stage)} aria-label={`${LABEL[view.stage]}: ${view.status}`}
-      className={`w-[176px] border bg-graphite px-3 py-2.5 text-left shadow-lg transition-colors ${selected ? "border-cyan" : "border-line hover:border-ink-faint"}`}
+      className={`w-[176px] rounded-xl border bg-graphite px-3 py-2.5 text-left shadow-lg transition-colors ${selected ? "border-cyan" : "border-line hover:border-ink-faint"}`}
       style={{ boxShadow: view.status === "running" ? `0 0 0 1px ${color}, 0 0 24px ${color}44` : undefined }}>
       <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-0 !bg-line" />
       <div className="flex items-center justify-between">
@@ -70,11 +68,11 @@ function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
   const done = (data as any)?.done;
   return (
     <>
-      <BaseEdge id={id} path={path} style={{ stroke: done ? "#F1F7FFAA" : active ? "#CFEAFF" : "#3F6592", strokeWidth: 2 }} />
+      <BaseEdge id={id} path={path} style={{ stroke: done ? "#34D39988" : active ? "#22D3EE" : "#263241", strokeWidth: 2 }} />
       {active && (
         <>
-          <circle r="4" fill="#A9E4FF"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} /></circle>
-          <circle r="3" fill="#F1F7FF"><animateMotion dur="1.1s" begin="0.55s" repeatCount="indefinite" path={path} /></circle>
+          <circle r="4" fill="#22D3EE"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} /></circle>
+          <circle r="3" fill="#8B5CF6"><animateMotion dur="1.1s" begin="0.55s" repeatCount="indefinite" path={path} /></circle>
         </>
       )}
     </>
@@ -174,21 +172,6 @@ export default function Pipeline() {
   }));
 
   const samples = view.samples;
-  // The 3D stage is driven by the same real events: documents from intake, tags from extract samples,
-  // red rings from the conflicts the resolve stage reports. Nothing is animated that the worker did not emit.
-  const sceneDocs = useMemo(() => view.docs.map((d) => ({ id: d.id, name: d.filename, kind: d.kind })), [view.docs]);
-  const sceneFields = useMemo(() => {
-    const conflicts = new Set<string>();
-    visible.forEach((e) => { if (e.stage === "resolve" && e.status === "item") (e.data.conflicts ?? []).forEach((f: string) => conflicts.add(`${e.data.sku}:${f}`)); });
-    return view.samples.slice(instant ? -8 : -16).map((s): SceneField => {
-      const nv = s.data.normalized ?? {};
-      const val = Array.isArray(nv.value) ? nv.value.map((m: any) => `${m.name ?? m}${m.grade ? " " + m.grade : ""}`).join("; ") : `${nv.value ?? nv.raw ?? ""}${nv.unit ? " " + nv.unit : ""}`;
-      const doc = view.docs.find((d) => d.id === s.data.document_id) ?? view.docs.find((d) => d.filename === s.data.filename);
-      return { id: String(s.seq), docId: doc?.id ?? "", label: `${s.data.sku} · ${String(s.data.field_path).replace("dimensions.", "").replace("country_of_origin", "origin")}`, value: val, conflict: conflicts.has(`${s.data.sku}:${s.data.field_path}`) };
-    });
-  }, [view.samples, view.docs, visible, instant]);
-  const lastDocEvent = [...visible].reverse().find((e) => e.data?.document_id && ["parse", "ocr", "extract"].includes(e.stage));
-  const sceneLive = useMemo(() => ({ explode: sceneDocs.length > 0, scanDoc: playbackDone ? null : (lastDocEvent?.data.document_id as string | undefined) ?? null }), [sceneDocs.length, playbackDone, lastDocEvent?.data.document_id]);
   const sample: JobEvent | undefined = sampleIdx != null ? samples[sampleIdx] : samples[samples.length - 1];
   const q = view.quality;
   const partial = stageViews.some((s) => s.status === "partial" || s.errors > 0);
@@ -268,18 +251,10 @@ export default function Pipeline() {
         </section>
 
         <div className="min-w-0 space-y-4">
-          <section className="panel overflow-hidden" aria-label="Extraction scene">
-            <div className="panel-head !py-2">
-              <h2 className="callout !text-ink">Fig. 02 — Extraction · live</h2>
-              <span className="mono text-ink-dim"><span className="tabular-nums">{samples.length}</span> fields lifted · <span className={q?.conflict ? "text-pencil" : ""}>{q?.conflict ?? 0} conflicts</span> · driven by job events</span>
-            </div>
-            <ExtractionStage mode="live" docs={sceneDocs} fields={sceneFields} live={sceneLive} className="h-[380px] w-full"
-              label={`Live extraction: ${view.docs.length} documents, ${samples.length} fields extracted`} />
-          </section>
           <section className="panel h-[260px] overflow-hidden" aria-label="Pipeline graph">
             <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={{ padding: 0.08, maxZoom: 1.1 }} nodesConnectable={false} elementsSelectable={false}
               panOnDrag zoomOnScroll={false} proOptions={{ hideAttribution: true }} minZoom={0.3}>
-              <Background color="#5E86B5" gap={25} />
+              <Background color="#1C2530" gap={24} />
             </ReactFlow>
           </section>
 
@@ -299,7 +274,7 @@ export default function Pipeline() {
                     </p>
                     {sample.data.anchor?.selector && <div className="mono mt-2 truncate text-[10.5px] text-ink-faint" title={sample.data.anchor.selector}>{sample.data.anchor.selector}</div>}
                   </div>
-                  <pre className="overflow-x-auto p-4 font-mono text-[12px] leading-relaxed text-ink" aria-label="Extracted JSON">
+                  <pre className="overflow-x-auto p-4 font-mono text-[12px] leading-relaxed text-cyan" aria-label="Extracted JSON">
 {JSON.stringify({ sku: sample.data.sku, field_path: sample.data.field_path, value: sample.data.normalized?.value, unit: sample.data.normalized?.unit, raw: sample.data.normalized?.raw, method: sample.data.method }, null, 2)}
                   </pre>
                 </div>
