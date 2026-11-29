@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { C, alpha } from "../lib/theme";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import { withBase } from "../lib/basePath";
 import type { Anchor } from "../lib/types";
 import { ErrorBox, Spinner } from "./ui";
 
@@ -31,7 +32,8 @@ function PdfView({ url, page, bbox, pageCount }: { url: string; page: number; bb
         const pdfjs = await import("pdfjs-dist");
         const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
         pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
-        doc = await pdfjs.getDocument({ url, isEvalSupported: false, enableXfa: false }).promise;
+        // PDF.js fetches from its worker, which the base-path fetch patch does not reach: pass an absolute, prefixed URL.
+        doc = await pdfjs.getDocument({ url: new URL(withBase(url), window.location.href).href, isEvalSupported: false, enableXfa: false }).promise;
         const p = await doc.getPage(current);
         const base = p.getViewport({ scale: 1 });
         const width = wrapRef.current?.clientWidth ?? 600;
