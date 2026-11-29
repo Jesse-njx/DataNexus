@@ -85,7 +85,7 @@ export default function Launch() {
               const I = Icon as typeof FileText;
               return (
                 <li key={t as string} className="flex items-center gap-2 rounded-lg border border-line bg-graphite/70 px-2.5 py-2">
-                  <I className="h-4 w-4 text-cyan" aria-hidden />
+                  <I className="h-4 w-4 text-ink" aria-hidden />
                   <span className="text-ink-dim"><span className="mono mr-1 text-ink-faint">{i + 1}</span>{t as string}</span>
                 </li>
               );
@@ -112,7 +112,7 @@ export default function Launch() {
                 <div className="grid max-w-xl grid-cols-2 gap-2">
                   {(Object.keys(ROLE_INFO) as Role[]).map((r) => (
                     <button key={r} onClick={() => signIn(r)} disabled={!!busy}
-                      className={`group rounded-xl border px-3 py-2.5 text-left transition-colors ${r === "analyst" ? "border-cyan/60 bg-cyan/10 hover:bg-cyan/15" : "border-line bg-graphite/80 hover:border-ink-faint"}`}
+                      className={`group rounded-xl border px-3 py-2.5 text-left transition-colors ${r === "analyst" ? "border-ink-faint bg-ink/10 hover:bg-ink/10" : "border-line bg-graphite/80 hover:border-ink-faint"}`}
                       data-testid={`login-${r}`}>
                       <div className="flex items-center justify-between">
                         <span className="font-display font-semibold">{ROLE_INFO[r].label}</span>

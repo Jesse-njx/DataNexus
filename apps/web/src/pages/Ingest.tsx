@@ -34,7 +34,7 @@ function KindIcon({ d }: { d: DocumentRow }) {
   const I = d.kind === "pdf" ? FileText : d.kind === "csv" || d.kind === "xlsx" ? FileSpreadsheet : d.kind === "html" ? Globe : FileType;
   return (
     <div className="flex h-12 w-12 flex-col items-center justify-center rounded-md border border-line bg-steel">
-      <I className="h-5 w-5 text-cyan" aria-hidden />
+      <I className="h-5 w-5 text-ink" aria-hidden />
       <span className="mono mt-0.5 text-[9px] uppercase text-ink-faint">{d.kind}</span>
     </div>
   );
@@ -137,7 +137,7 @@ export default function Ingest() {
           {SOURCES.map((s) => (
             <button key={s.id} onClick={() => setSource(s.id)} aria-pressed={source === s.id}
               className={`flex shrink-0 items-start gap-2.5 rounded-lg px-2.5 py-2 text-left lg:w-full ${source === s.id ? "bg-steel" : "hover:bg-steel/60"}`}>
-              <s.icon className="mt-0.5 h-4 w-4 shrink-0 text-cyan" aria-hidden />
+              <s.icon className="mt-0.5 h-4 w-4 shrink-0 text-ink" aria-hidden />
               <span>
                 <span className="block whitespace-nowrap text-sm lg:whitespace-normal">{s.label}</span>
                 <span className="hidden text-[11px] leading-snug text-ink-faint lg:block">{s.hint}</span>
@@ -183,8 +183,8 @@ export default function Ingest() {
               onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
               onDragLeave={() => setDrag(false)}
               onDrop={(e) => { e.preventDefault(); setDrag(false); if (canUpload) addFiles(e.dataTransfer.files); }}
-              className={`grid-texture flex min-h-[200px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-colors ${drag ? "border-cyan bg-cyan/5" : "border-line bg-graphite/50 hover:border-ink-faint"} ${canUpload ? "" : "cursor-not-allowed opacity-60"}`}>
-              <UploadCloud className="h-9 w-9 text-cyan" aria-hidden />
+              className={`grid-texture flex min-h-[200px] cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition-colors ${drag ? "border-ink-dim bg-ink/5" : "border-line bg-graphite/50 hover:border-ink-faint"} ${canUpload ? "" : "cursor-not-allowed opacity-60"}`}>
+              <UploadCloud className="h-9 w-9 text-ink" aria-hidden />
               <div className="mt-2 font-display text-lg">Drop {active.label} files here, or click to browse</div>
               <div className="mt-1 text-xs text-ink-faint">PDF, CSV, XLSX, DOCX, PNG/JPEG, HTML · up to 20 files · 15 MB each · macros, executables, encrypted and oversized archives are rejected</div>
               <input ref={inputRef} type="file" multiple className="hidden" accept={active.accept || ALL_ACCEPT} onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ""; }} />
@@ -198,7 +198,7 @@ export default function Ingest() {
                   <span className="min-w-0 flex-1 truncate">{q.file.name}</span>
                   <span className="mono text-ink-faint">{fmtBytes(q.file.size)}</span>
                   <div className="h-1.5 w-28 overflow-hidden rounded-full bg-steel" role="progressbar" aria-valuenow={Math.round(q.progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`Upload progress ${q.file.name}`}>
-                    <div className={`h-full ${q.state === "error" ? "bg-danger" : q.state === "done" ? "bg-mint" : "bg-cyan"}`} style={{ width: `${q.progress * 100}%` }} />
+                    <div className={`h-full ${q.state === "error" ? "bg-danger" : q.state === "done" ? "bg-mint" : "bg-ink"}`} style={{ width: `${q.progress * 100}%` }} />
                   </div>
                   <span className={`w-20 text-xs ${q.state === "error" ? "text-danger" : "text-ink-dim"}`}>{q.state}</span>
                   {q.state === "uploading" && <button className="rounded p-1 hover:bg-steel" onClick={() => q.abort?.()} aria-label={`Cancel upload ${q.file.name}`}><X className="h-4 w-4" /></button>}
@@ -231,7 +231,7 @@ export default function Ingest() {
             <ul className="divide-y divide-line">
               {docs.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <input type="checkbox" className="h-4 w-4 accent-cyan" checked={sel.has(d.id)} aria-label={`Select ${d.filename}`}
+                  <input type="checkbox" className="h-4 w-4 accent-slate-200" checked={sel.has(d.id)} aria-label={`Select ${d.filename}`}
                     onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(d.id); else n.delete(d.id); setSelected(n); }} />
                   <KindIcon d={d} />
                   <div className="min-w-0 flex-1">
@@ -290,7 +290,7 @@ export default function Ingest() {
             </div>
             <div className="rounded-lg border border-line bg-obsidian/50 p-3">
               <label className="flex items-start gap-2">
-                <input type="checkbox" className="mt-1 h-4 w-4 accent-violet" checked={!!settings.allow_external_model} disabled={!can("settings") || settingsM.isPending}
+                <input type="checkbox" className="mt-1 h-4 w-4 accent-slate-200" checked={!!settings.allow_external_model} disabled={!can("settings") || settingsM.isPending}
                   onChange={(e) => settingsM.mutate({ language: settings.language ?? "en", allow_external_model: e.target.checked })} data-testid="allow-llm" />
                 <span>
                   <span className="block font-medium">Allow external model to read documents</span>

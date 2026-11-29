@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Download, ExternalLink, FileJson, FileSpreadsheet, FileArchive, Sparkles } from "lucide-react";
@@ -7,6 +7,25 @@ import { useSession } from "../lib/session";
 import { coachEmit } from "../lib/coach";
 import type { DocumentRow, ProductDetail, ProductSummary } from "../lib/types";
 import { Empty, ErrorBox, ReadinessBar, Spinner, Stat, StatusPill } from "../components/ui";
+import { CountUp, HowComputed, InfoPopover, ReadinessRing, ringSegments } from "../components/motion";
+
+/** A status cell that cross-fades when its value changes and flashes a ring once, so a review's effect is visible. */
+function StatusCell({ status }: { status: string }) {
+  const first = useRef(status);
+  const [flash, setFlash] = useState(false);
+  useEffect(() => {
+    if (status === first.current) return;
+    first.current = status;
+    setFlash(true);
+    const t = setTimeout(() => setFlash(false), 900);
+    return () => clearTimeout(t);
+  }, [status]);
+  return (
+    <span key={status} className={`fade-in inline-flex ${flash ? "ring-flash" : ""}`} data-changed={flash ? "true" : undefined}>
+      <StatusPill status={status} label={status === "reviewed" ? "✓ reviewed" : undefined} />
+    </span>
+  );
+}
 
 const REQ = ["name", "materials", "mass", "country_of_origin"] as const;
 const FORMATS = [
@@ -82,7 +101,7 @@ export default function Compliance() {
 
   if (listQ.isLoading) return <div className="p-8"><Spinner /></div>;
   if (listQ.error) return <div className="mx-auto max-w-3xl p-6"><ErrorBox error={listQ.error} onRetry={() => listQ.refetch()} /></div>;
-  if (!products.length) return <div className="mx-auto max-w-3xl p-6"><Empty title="No product records yet"><Link className="text-cyan" to="/ingest">Load the demo dataset</Link> to begin.</Empty></div>;
+  if (!products.length) return <div className="mx-auto max-w-3xl p-6"><Empty title="No product records yet"><Link className="text-ink" to="/ingest">Load the demo dataset</Link> to begin.</Empty></div>;
 
   const totPass = products.reduce((a, p) => a + p.readiness.passed_required, 0);
   const totApp = products.reduce((a, p) => a + p.readiness.applicable_required, 0);
@@ -96,6 +115,7 @@ export default function Compliance() {
   const populated = ds.flatMap((d) => d.fields.filter((f) => f.value != null || f.status === "conflict"));
   const withEvidence = populated.filter((f) => f.candidates.some((c) => c.evidence.length) || f.status === "reviewed");
   const unresolvedFilter = params.get("filter") === "unresolved";
+  const segments = ringSegments(products.map((p) => ({ id: p.id, status: p.status, passed: p.readiness.passed_required, hasConflict: p.field_counts.conflict > 0 })));
 
   return (
     <div className="mx-auto max-w-[1680px] px-4 py-6">
@@ -103,16 +123,26 @@ export default function Compliance() {
         <div>
           <div className="eyebrow">Step 4 · Trade readiness &amp; export</div>
           <h1 className="h-display mt-1 text-3xl sm:text-4xl">Ready means reviewed.</h1>
-          <p className="mt-1 max-w-3xl text-sm text-ink-dim">Readiness = required rules passed ÷ applicable required rules of the illustrative <span className="mono">demo-ca-export@1.0.0</span> ruleset. It measures data completeness for review — it is not legal compliance and nothing here is submitted to customs.</p>
+          <p className="mt-1 text-sm text-ink-dim">Rule-based demo ruleset · sources linked per field</p>
+          <HowComputed>
+            <p>Readiness = required rules passed ÷ applicable required rules of the illustrative <span className="mono">demo-ca-export@1.0.0</span> ruleset, summed over the products shown.</p>
+            <p>The ring colours each product&apos;s passed rules by its state: <span className="text-mint">ready</span> (marked by a reviewer), in review, or <span className="text-danger">blocked</span> by an open conflict. The unfilled part is rules not yet passed.</p>
+            <p>It measures data completeness for review. It is not legal compliance, and nothing here is submitted to customs.</p>
+          </HowComputed>
         </div>
       </div>
 
-      <section className="mt-5 grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="panel p-4"><Stat label="Required rules passed" value={<span data-testid="total-readiness">{totPass}<span className="text-ink-faint">/{totApp}</span></span>} sub="summed over all products" /></div>
-        <div className="panel p-4"><Stat label="Products ready" value={`${ready}/${products.length}`} tone={ready === products.length ? "mint" : "ink"} sub="marked by a reviewer" /></div>
-        <div className="panel p-4"><Stat label="Open issues" value={issues.length} tone={issues.length ? "amber" : "mint"} sub="conflict · missing · unreviewed" /></div>
-        <div className="panel p-4"><Stat label="Evidence coverage" value={populated.length ? `${Math.round((withEvidence.length / populated.length) * 100)}%` : "—"} tone="cyan" sub={`${withEvidence.length}/${populated.length} populated fields`} /></div>
-      </section>
+      <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] [&>*]:min-w-0">
+        <section className="panel rise-in p-5" aria-label="Overall readiness">
+          <ReadinessRing passed={totPass} applicable={totApp} segments={segments} testId="compliance-ring" />
+        </section>
+        <section className="grid grid-cols-2 gap-4">
+          <div className="panel rise-in p-4" style={{ "--i": 1 } as CSSProperties}><Stat label="Required rules passed" value={<span data-testid="total-readiness">{totPass}<span className="text-ink-faint">/{totApp}</span></span>} sub="summed over all products" /></div>
+          <div className="panel rise-in p-4" style={{ "--i": 2 } as CSSProperties}><Stat label="Products ready" value={<><CountUp value={ready} delay={180} />/{products.length}</>} tone={ready === products.length ? "mint" : "ink"} sub="marked by a reviewer" /></div>
+          <div className="panel rise-in p-4" style={{ "--i": 3 } as CSSProperties}><Stat label="Open issues" value={<CountUp value={issues.length} delay={270} />} tone={issues.length ? "amber" : "mint"} sub="conflict · missing · unreviewed" /></div>
+          <div className="panel rise-in p-4" style={{ "--i": 4 } as CSSProperties}><Stat label="Evidence coverage" value={populated.length ? <><CountUp value={Math.round((withEvidence.length / populated.length) * 100)} delay={360} />%</> : "—"} sub={`${withEvidence.length}/${populated.length} populated fields`} /></div>
+        </section>
+      </div>
 
       {/* before / after */}
       <section className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0" aria-label="Before and after">
@@ -139,7 +169,7 @@ export default function Compliance() {
                     <td className="mono px-4 py-2 text-[12px] text-ink-dim">{fp}</td>
                     {ds.map((d) => {
                       const f = d.fields.find((x) => x.field_path === fp)!;
-                      return <td key={d.id} className="px-3 py-2"><StatusPill status={f.status} label={f.status === "reviewed" ? "✓ reviewed" : undefined} /></td>;
+                      return <td key={d.id} className="px-3 py-2"><StatusCell status={f.status} /></td>;
                     })}
                   </tr>
                 ))}
@@ -155,18 +185,18 @@ export default function Compliance() {
           <section className="panel" aria-label="Product readiness">
             <div className="panel-head"><h2 className="font-display font-semibold">Field-level readiness</h2></div>
             <ul className="divide-y divide-line">
-              {products.map((p) => {
+              {products.map((p, i) => {
                 const d = ds.find((x) => x.id === p.id);
                 return (
                   <li key={p.id} className="grid gap-3 px-4 py-3 md:grid-cols-[180px_minmax(0,1fr)_200px] md:items-center">
                     <div>
-                      <Link to={`/products/${p.id}`} className="mono text-cyan hover:underline">{p.sku}</Link>
+                      <Link to={`/products/${p.id}`} className="mono text-ink hover:underline">{p.sku}</Link>
                       <div className="truncate text-sm text-ink-dim">{p.name}</div>
                       <div className="mt-1"><StatusPill status={p.status} /></div>
                     </div>
                     <div className="min-w-0">
                       <div className="flex items-baseline justify-between text-sm"><span className="text-ink-dim">Required rules</span><span className="font-display text-xl font-bold tabular-nums" data-testid={`readiness-${p.sku}`}>{p.readiness.passed_required}/{p.readiness.applicable_required}</span></div>
-                      <ReadinessBar passed={p.readiness.passed_required} total={p.readiness.applicable_required} />
+                      <ReadinessBar passed={p.readiness.passed_required} total={p.readiness.applicable_required} delay={200 + i * 90} />
                       {d && (
                         <ul className="mt-2 space-y-0.5 text-[12px]">
                           {d.validation.filter((v) => v.status === "fail").map((v) => (
@@ -177,8 +207,8 @@ export default function Compliance() {
                     </div>
                     <div className="space-y-1.5">
                       {d?.classification_candidates?.map((c: any) => (
-                        <div key={c.id} className="rounded-lg border border-violet/30 bg-violet/5 p-2 text-[11.5px]">
-                          <div className="flex items-center justify-between gap-2"><span className="mono text-violet-soft">{c.code}</span><StatusPill status={c.status} /></div>
+                        <div key={c.id} className="rounded-lg border border-line bg-steel p-2 text-[11.5px]">
+                          <div className="flex items-center justify-between gap-2"><span className="mono text-ink-dim">{c.code}</span><StatusPill status={c.status} /></div>
                           <div className="mt-0.5 text-ink-faint">{c.label}</div>
                         </div>
                       ))}
@@ -190,9 +220,12 @@ export default function Compliance() {
                 );
               })}
             </ul>
-            <div className="flex flex-wrap items-center gap-2 border-t border-line px-4 py-2 text-[11.5px] text-ink-faint">
-              <AlertTriangle className="h-3.5 w-3.5 text-amber" /> Classification candidates use made-up <span className="mono">DEMO-</span> IDs, not HS codes; they stay “proposed” until a reviewer acts. For real classification consult
-              <a className="inline-flex items-center gap-1 text-cyan hover:underline" href="https://www.cbsa-asfc.gc.ca/trade-commerce/tariff-tarif/menu-eng.html" target="_blank" rel="noreferrer">the CBSA Customs Tariff <ExternalLink className="h-3 w-3" /></a>.
+            <div className="flex flex-wrap items-center gap-1.5 border-t border-line px-4 py-2 text-[11.5px] text-ink-faint">
+              <AlertTriangle className="h-3.5 w-3.5 text-amber" /> Demo-schema candidates, not HS codes
+              <InfoPopover label="About classification candidates" align="left">
+                Classification candidates use made-up <span className="mono">DEMO-</span> IDs, not HS codes; they stay “proposed” until a reviewer acts. For real classification consult{" "}
+                <a className="inline-flex items-center gap-1 text-ink underline" href="https://www.cbsa-asfc.gc.ca/trade-commerce/tariff-tarif/menu-eng.html" target="_blank" rel="noreferrer">the CBSA Customs Tariff <ExternalLink className="h-3 w-3" /></a>.
+              </InfoPopover>
             </div>
           </section>
 
@@ -200,12 +233,12 @@ export default function Compliance() {
             <div className="panel-head"><h2 className="font-display font-semibold">Missing · conflict · needs review</h2><span className="mono text-ink-faint">{issues.length}</span></div>
             <ul className="divide-y divide-line text-sm">
               {issues.map(({ p, f, kind }) => (
-                <li key={`${p.id}-${f.field_path}`} className="flex flex-wrap items-center gap-3 px-4 py-2">
+                <li key={`${p.id}-${f.field_path}`} className="row-in flex flex-wrap items-center gap-3 px-4 py-2">
                   <StatusPill status={kind === "conflict" ? "conflict" : kind === "missing" ? "missing" : "single_source"} label={kind} />
-                  <span className="mono text-cyan">{p.sku}</span>
+                  <span className="mono text-ink">{p.sku}</span>
                   <span className="mono text-ink-dim">{f.field_path}</span>
                   {f.field_path === "country_of_origin" && <span className="text-xs text-amber">origin to be verified</span>}
-                  <Link to={`/products/${p.id}?field=${f.field_path}`} className="ml-auto text-xs text-cyan hover:underline">Review →</Link>
+                  <Link to={`/products/${p.id}?field=${f.field_path}`} className="ml-auto text-xs text-ink hover:underline">Review →</Link>
                 </li>
               ))}
               {issues.length === 0 && <li className="px-4 py-3 text-ink-faint">No open issues.</li>}
@@ -222,7 +255,7 @@ export default function Compliance() {
               <div className="flex flex-wrap gap-2">
                 {products.map((p) => (
                   <label key={p.id} className="flex items-center gap-1.5 rounded border border-line px-2 py-1 text-sm">
-                    <input type="checkbox" className="accent-cyan" checked={sel.has(p.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(p.id); else n.delete(p.id); setSelected(n); setPreview(null); }} />
+                    <input type="checkbox" className="accent-slate-200" checked={sel.has(p.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(p.id); else n.delete(p.id); setSelected(n); setPreview(null); }} />
                     <span className="mono">{p.sku}</span>
                   </label>
                 ))}
@@ -232,9 +265,9 @@ export default function Compliance() {
               <legend className="eyebrow mb-1">Format</legend>
               <div className="grid gap-2">
                 {FORMATS.map((f) => (
-                  <label key={f.id} className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${format === f.id ? "border-cyan bg-cyan/5" : "border-line"}`}>
-                    <input type="radio" name="fmt" className="mt-1 accent-cyan" checked={format === f.id} onChange={() => { setFormat(f.id); setPreview(null); }} />
-                    <f.icon className="mt-0.5 h-4 w-4 text-cyan" aria-hidden />
+                  <label key={f.id} className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${format === f.id ? "border-ink-dim bg-ink/5" : "border-line"}`}>
+                    <input type="radio" name="fmt" className="mt-1 accent-slate-200" checked={format === f.id} onChange={() => { setFormat(f.id); setPreview(null); }} />
+                    <f.icon className="mt-0.5 h-4 w-4 text-ink" aria-hidden />
                     <span><span className="block">{f.label}</span><span className="block text-xs text-ink-faint">{f.hint}</span></span>
                   </label>
                 ))}
@@ -279,7 +312,7 @@ export default function Compliance() {
             <ul className="space-y-1 text-[12px]">
               {(exportsQ.data?.items ?? []).slice(0, 6).map((e) => (
                 <li key={e.id} className="flex items-center gap-2">
-                  {e.download_url ? <a className="mono truncate text-cyan hover:underline" href={e.download_url}>{e.filename}</a> : <span className="mono text-ink-faint">{e.status}</span>}
+                  {e.download_url ? <a className="mono truncate text-ink hover:underline" href={e.download_url}>{e.filename}</a> : <span className="mono text-ink-faint">{e.status}</span>}
                   <span className="ml-auto shrink-0 text-ink-faint">{fmtTime(e.created_at)}</span>
                 </li>
               ))}

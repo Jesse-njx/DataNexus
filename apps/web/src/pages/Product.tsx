@@ -8,6 +8,7 @@ import { coachEmit } from "../lib/coach";
 import type { Candidate, FieldState, ProductDetail } from "../lib/types";
 import { SourcePreview, type Focus } from "../components/SourcePreview";
 import { DataModeBadge, ErrorBox, ReadinessBar, Spinner, StatusPill } from "../components/ui";
+import { InfoPopover } from "../components/motion";
 
 export function candDisplay(c: Candidate): string {
   const v = c.normalized_value;
@@ -108,7 +109,7 @@ export default function Product() {
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mono rounded bg-steel px-2 py-0.5 text-cyan">{p.sku}</span>
+            <span className="mono rounded bg-steel px-2 py-0.5 text-ink">{p.sku}</span>
             <StatusPill status={p.status} />
             <span className="mono text-ink-faint">version {p.version}</span>
             <DataModeBadge mode="Sample dataset" />
@@ -118,11 +119,10 @@ export default function Product() {
         </div>
         <div className="w-full shrink-0 md:w-72">
           <div className="flex items-baseline justify-between">
-            <span className="eyebrow">Readiness</span>
-            <span className="font-display text-3xl font-bold tabular-nums" data-testid="readiness">{r.passed_required}<span className="text-ink-faint">/{r.applicable_required}</span></span>
+            <span className="eyebrow flex items-center gap-1">Readiness <InfoPopover label="How product readiness is computed" align="left">Required rules passed ÷ required rules that apply (illustrative demo schema). It measures data completeness for review; it is not a compliance probability.</InfoPopover></span>
+            <span key={`${r.passed_required}/${r.applicable_required}`} className="fade-in font-display text-3xl font-bold tabular-nums" data-testid="readiness">{r.passed_required}<span className="text-ink-faint">/{r.applicable_required}</span></span>
           </div>
           <ReadinessBar passed={r.passed_required} total={r.applicable_required} />
-          <div className="mt-1 text-[11px] text-ink-faint">required rules passed / applicable (demo schema) — not a compliance probability</div>
           <Link to={`/products/${p.id}/report`} className="btn-ghost mt-2 w-full" data-testid="open-report"><FileText className="h-4 w-4" /> Readiness report</Link>
           {can("mark_ready") && (
             <button className="btn-ghost mt-2 w-full" onClick={markReady} disabled={p.status === "ready"}>
@@ -131,7 +131,7 @@ export default function Product() {
           )}
         </div>
       </section>
-      {notice && <div role="status" className="mt-3 rounded-lg border border-mint/40 bg-mint/10 px-3 py-2 text-sm">{notice}</div>}
+      {notice && <div role="status" key={notice} className="view-enter mt-3 rounded-lg border border-mint/40 bg-mint/10 px-3 py-2 text-sm">{notice}</div>}
       {err && (
         <div className="mt-3">
           {err.status === 409 && err.code === "version_conflict" ? (
@@ -173,7 +173,7 @@ export default function Product() {
               <tbody>
                 {required.map((f) => (
                   <tr key={f.field_path} onClick={() => setParams({ field: f.field_path })} aria-selected={f.field_path === fieldPath}
-                    className={`cursor-pointer border-b border-line/60 ${f.field_path === fieldPath ? "bg-cyan/5 shadow-[inset_2px_0_0_#22D3EE]" : "hover:bg-steel/50"}`} data-testid={`field-${f.field_path}`}>
+                    className={`cursor-pointer border-b border-line/60 ${f.field_path === fieldPath ? "bg-ink/5 shadow-[inset_2px_0_0_#E6EDF5]" : "hover:bg-steel/50"}`} data-testid={`field-${f.field_path}`}>
                     <td className="px-3 py-2">
                       <button className="mono text-left text-[12px] text-ink" onClick={() => setParams({ field: f.field_path })}>{f.field_path}</button>
                       {f.required && <span className="ml-1 text-[10px] text-ink-faint">req</span>}
@@ -206,7 +206,7 @@ export default function Product() {
         <aside className="panel min-w-0 xl:order-3" aria-label="Evidence drawer">
           <div className="panel-head">
             <div>
-              <h2 className="font-display font-semibold">Evidence · <span className="mono text-[13px] text-cyan">{fieldPath}</span></h2>
+              <h2 className="font-display font-semibold">Evidence · <span className="mono text-[13px] text-ink">{fieldPath}</span></h2>
               {field && <div className="mt-0.5"><StatusPill status={field.status} /></div>}
             </div>
             {field?.status === "conflict" && <GitCompare className="h-5 w-5 text-danger" aria-label="conflict" />}
@@ -247,7 +247,7 @@ export default function Product() {
                       </dl>
                       {canReview && field.status !== "missing" && (
                         <label className="mt-2 flex items-center gap-2 text-xs">
-                          <input type="radio" name="cand" className="accent-cyan" checked={mode === "candidate" && candId === c.id} onChange={() => { setMode("candidate"); setCandId(c.id); }} />
+                          <input type="radio" name="cand" className="accent-slate-200" checked={mode === "candidate" && candId === c.id} onChange={() => { setMode("candidate"); setCandId(c.id); }} />
                           Use this value
                         </label>
                       )}
@@ -275,7 +275,7 @@ export default function Product() {
                   <p className="mt-1 text-[11px] text-ink-faint">Creates revision v{p.version + 1}; original candidates and evidence are never modified.</p>
                 </div>
               ) : (
-                <div className="rounded-lg border border-violet/40 bg-violet/5 p-3 text-xs text-ink-dim" data-testid="needs-reviewer">
+                <div className="rounded-lg border border-line bg-steel p-3 text-xs text-ink-dim" data-testid="needs-reviewer">
                   <div>Confirming a value needs the Reviewer role. As <b className="text-ink">{me?.role}</b>, the API refuses this action (403); hiding the form is only a convenience.</div>
                   <button className="btn-violet mt-2 w-full !py-1.5 text-xs" disabled={switching} data-testid="switch-reviewer"
                     onClick={async () => { setSwitching(true); try { await login("reviewer"); } finally { setSwitching(false); } }}>
@@ -299,7 +299,7 @@ export default function Product() {
       </div>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
-        <Link to={`/graph?product=${p.id}`} className="text-cyan hover:underline">View this product in the graph</Link>
+        <Link to={`/graph?product=${p.id}`} className="text-ink hover:underline">View this product in the graph</Link>
         <a href={p.tariff_reference_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink-dim hover:text-ink">CBSA Customs Tariff (official reference) <ExternalLink className="h-3.5 w-3.5" /></a>
         <Link to="/compliance" className="btn-ghost">Readiness &amp; export →</Link>
       </div>

@@ -1,13 +1,17 @@
 import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Database, GitCompare, Info, PlayCircle, ShieldCheck } from "lucide-react";
+import type { CSSProperties } from "react";
+import { Activity, AlertTriangle, ArrowRight, CheckCircle2, Database, GitCompare, PlayCircle, ShieldCheck } from "lucide-react";
 import { api, fmtTime } from "../lib/api";
 import { useSession } from "../lib/session";
 import { useCoach } from "../lib/coach";
-import { Graph3D, G3_COLORS, nodeTarget, type G3Edge, type G3Node } from "../components/Graph3D";
+import { Graph3D, G3Legend, nodeTarget, type G3Edge, type G3Node } from "../components/Graph3D";
+import { Bar, CountUp, InfoPopover, ReadinessRing, ringSegments } from "../components/motion";
 import { WorkSummary } from "../components/WorkSummary";
 import { DataModeBadge, Empty, ErrorBox, ReadinessBar, Spinner, StatusPill } from "../components/ui";
+
+const stagger = (i: number, base = 0) => ({ "--i": i, "--d": `${base}ms` }) as CSSProperties;
 
 interface Dash {
   kpis: {
@@ -62,17 +66,19 @@ function greeting(): string {
   return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
 }
 
-function Kpi({ label, value, sub, how, tone = "ink", testId }: { label: string; value: React.ReactNode; sub: React.ReactNode; how: string; tone?: string; testId?: string }) {
-  const toneCls: Record<string, string> = { ink: "text-ink", danger: "text-danger", amber: "text-amber", mint: "text-mint", cyan: "text-cyan" };
+function Kpi({ label, value, of, sub, how, tone = "ink", testId, index }: { label: string; value: number; of?: number; sub: React.ReactNode; how: string; tone?: string; testId?: string; index: number }) {
+  const toneCls: Record<string, string> = { ink: "text-ink", danger: "text-danger", amber: "text-amber", mint: "text-mint" };
   return (
-    <div className="panel p-4" data-testid={testId}>
+    <div className="panel rise-in p-4" style={stagger(index)} data-testid={testId}>
       <div className="flex items-center justify-between gap-2">
         <span className="eyebrow">{label}</span>
-        <span title={how} aria-label={`How this is computed: ${how}`} className="cursor-help text-ink-faint"><Info className="h-3.5 w-3.5" /></span>
+        <InfoPopover label={`How "${label}" is computed`}>{how}</InfoPopover>
       </div>
-      <div className={`mt-2 font-display text-4xl font-bold tabular-nums leading-none ${toneCls[tone]}`}>{value}</div>
+      <div className={`mt-2 font-display text-4xl font-bold leading-none ${toneCls[tone]}`}>
+        <CountUp value={value} delay={index * 90} />
+        {of != null && <span className="text-2xl text-ink-faint">/{of}</span>}
+      </div>
       <div className="mt-1.5 text-xs text-ink-dim">{sub}</div>
-      <div className="mt-2 border-t border-line/70 pt-2 text-[11px] leading-snug text-ink-faint">{how}</div>
     </div>
   );
 }
@@ -86,6 +92,10 @@ export default function Home() {
   const d = q.data;
   const first = (me?.user.display_name ?? "").split(" (")[0];
   const maxFunnel = useMemo(() => Math.max(1, ...(d?.funnel ?? []).map((f) => f.value)), [d]);
+  const segments = useMemo(() => {
+    const conflicted = new Set((d?.attention ?? []).filter((a) => a.kind === "conflict").map((a) => a.product_id));
+    return ringSegments((d?.products ?? []).map((p) => ({ id: p.id, status: p.status, passed: p.readiness.passed_required, hasConflict: conflicted.has(p.id) })));
+  }, [d]);
   const perms = (me?.permissions ?? []).filter((p) => PERM_LABEL[p]);
 
   if (q.isLoading) return <div className="p-8"><Spinner label="Loading console" /></div>;
@@ -113,61 +123,80 @@ export default function Home() {
         </div>
       </div>
 
-      <section className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Key figures">
-        <Kpi label="Products resolved" value={k.products.value} sub={`${k.products.ready} marked ready by a reviewer`} how={k.products.how} testId="kpi-products" />
-        <Kpi label="Fields with evidence" value={<>{k.evidence.value}<span className="text-ink-faint text-2xl">/{k.evidence.of}</span></>} sub="each value quotes its page, row or line" how={k.evidence.how} tone="cyan" testId="kpi-evidence" />
-        <Kpi label="Needs attention" value={k.attention.value} sub={<><span className="text-danger">{k.attention.conflicts} conflict{k.attention.conflicts === 1 ? "" : "s"}</span> · <span className="text-amber">{k.attention.missing} missing</span></>} how={k.attention.how} tone={k.attention.value ? "amber" : "mint"} testId="kpi-attention" />
-        <Kpi label="Required rules passed" value={<>{k.readiness.passed_required}<span className="text-ink-faint text-2xl">/{k.readiness.applicable_required}</span></>} sub={<ReadinessBar passed={k.readiness.passed_required} total={k.readiness.applicable_required} />} how={k.readiness.how} tone="mint" testId="kpi-readiness" />
-      </section>
+      <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] [&>*]:min-w-0">
+        <section className="panel rise-in flex items-center p-5" style={stagger(0)} aria-label="Overall readiness">
+          <div className="w-full">
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <h2 className="font-display font-semibold">Readiness across all products</h2>
+              <InfoPopover label="How overall readiness is computed">
+                Required rules passed ÷ required rules that apply, summed over every product ({k.readiness.passed_required}/{k.readiness.applicable_required}).
+                Each product&apos;s passed rules are coloured by its state: marked ready by a reviewer, still in review, or blocked by an open conflict.
+                Ruleset: illustrative <span className="mono">demo-ca-export@1.0.0</span>. It measures data completeness for review, not legal compliance.
+              </InfoPopover>
+            </div>
+            <ReadinessRing passed={k.readiness.passed_required} applicable={k.readiness.applicable_required} segments={segments} testId="home-ring"
+              caption="Rule-based demo ruleset · sources linked per field" />
+          </div>
+        </section>
+        <section className="grid grid-cols-1 gap-4 sm:grid-cols-2" aria-label="Key figures">
+          <Kpi index={1} label="Products resolved" value={k.products.value} sub={`${k.products.ready} marked ready by a reviewer`} how={k.products.how} testId="kpi-products" />
+          <Kpi index={2} label="Fields with evidence" value={k.evidence.value} of={k.evidence.of} sub="each value quotes its page, row or line" how={k.evidence.how} testId="kpi-evidence" />
+          <Kpi index={3} label="Needs attention" value={k.attention.value} sub={<><span className="text-danger">{k.attention.conflicts} conflict{k.attention.conflicts === 1 ? "" : "s"}</span> · <span className="text-amber">{k.attention.missing} missing</span></>} how={k.attention.how} tone={k.attention.value ? "amber" : "mint"} testId="kpi-attention" />
+          <Kpi index={4} label="Required rules passed" value={k.readiness.passed_required} of={k.readiness.applicable_required} sub={<ReadinessBar passed={k.readiness.passed_required} total={k.readiness.applicable_required} delay={360} />} how={k.readiness.how} testId="kpi-readiness" />
+        </section>
+      </div>
 
       {empty ? (
         <div className="mt-6"><Empty title="Nothing to review yet">
-          Click <b className="text-ink">Start live demo</b> for a guided walk-through, or {can("upload") ? <Link className="text-cyan hover:underline" to="/ingest">load the demo dataset</Link> : "ask an Analyst or Owner to load the demo dataset"}.
+          Click <b className="text-ink">Start live demo</b> for a guided walk-through, or {can("upload") ? <Link className="text-ink hover:underline" to="/ingest">load the demo dataset</Link> : "ask an Analyst or Owner to load the demo dataset"}.
         </Empty></div>
       ) : (
         <div className="mt-4 grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] [&>*]:min-w-0">
-          <section className="panel overflow-hidden" aria-label="Product graph in 3D">
+          <section className="panel rise-in overflow-hidden" style={stagger(2)} aria-label="Product graph in 3D">
             <div className="panel-head">
-              <div>
-                <h2 className="font-display font-semibold">Product graph · 3D</h2>
-                <div className="text-xs text-ink-faint">Products, fields and source files from database joins. Blue lines are evidence links, red dashed lines are conflicts. Drag to rotate; click a node to open it.</div>
+              <div className="flex items-center gap-2">
+                <h2 className="font-display font-semibold">Evidence network</h2>
+                <InfoPopover label="About the evidence network" align="left">
+                  Products, fields and source files from database joins. Blue lines are evidence links (field → the document holding the quote);
+                  red dashed lines are conflicts. It turns slowly on its own; drag to rotate, click a node to open it.
+                </InfoPopover>
               </div>
               <Link to="/graph" className="btn-ghost shrink-0 !py-1 text-xs">2D review graph</Link>
             </div>
-            {gq.isLoading && <div className="p-6"><Spinner /></div>}
+            {(gq.isLoading || gq.isPending) && <div className="flex h-[440px] items-center justify-center"><Spinner label="Loading graph" /></div>} {/* same height as the graph: no layout shift */}
             {gq.error && <div className="p-4"><ErrorBox error={gq.error} onRetry={() => gq.refetch()} /></div>}
             {gq.data && (
-              <Graph3D nodes={gq.data.nodes} edges={gq.data.edges} height={400} compact
+              <Graph3D nodes={gq.data.nodes} edges={gq.data.edges} height={440} compact
                 onOpen={(n) => { const t = nodeTarget(n); if (t.route) nav(t.route); else if (t.href) window.open(t.href, "_blank", "noopener"); }} />
             )}
-            <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-line px-4 py-2">
-              {["product", "material", "dimensions", "origin", "field", "source", "issue"].map((t) => (
-                <span key={t} className="mono flex items-center gap-1 text-[10px] text-ink-dim"><span className="h-2 w-2 rounded-full" style={{ background: G3_COLORS[t] }} />{t === "source" ? "document" : t === "issue" ? "conflict / missing" : t}</span>
-              ))}
-            </div>
+            <G3Legend />
           </section>
 
           <div className="space-y-4">
-            <section className="panel" aria-label="From files to reviewed fields">
-              <div className="panel-head"><h2 className="font-display font-semibold">From files to reviewed fields</h2><span className="mono text-ink-faint">counts</span></div>
-              <ul className="space-y-2.5 p-4">
-                {d.funnel.map((f) => (
+            <section className="panel rise-in" style={stagger(3)} aria-label="From files to reviewed fields">
+              <div className="panel-head">
+                <h2 className="font-display font-semibold">From files to reviewed fields</h2>
+                <InfoPopover label="How each stage is counted">
+                  <span className="block space-y-1">{d.funnel.map((f) => <span key={f.stage} className="block"><b className="text-ink">{f.stage}:</b> {f.how}</span>)}</span>
+                </InfoPopover>
+              </div>
+              <ul className="space-y-3 p-4">
+                {d.funnel.map((f, i) => (
                   <li key={f.stage} title={f.how}>
-                    <div className="flex items-baseline justify-between text-sm"><span className="text-ink-dim">{f.stage}</span><span className="font-display text-lg font-bold tabular-nums">{f.value}</span></div>
-                    <div className="mt-1 h-2 overflow-hidden rounded-full bg-steel"><div className="h-full rounded-full bg-gradient-to-r from-cyan to-violet" style={{ width: `${Math.max(2, (f.value / maxFunnel) * 100)}%` }} /></div>
-                    <div className="mt-0.5 text-[10.5px] text-ink-faint">{f.how}</div>
+                    <div className="flex items-baseline justify-between text-sm"><span className="text-ink-dim">{f.stage}</span><CountUp value={f.value} delay={100 + i * 90} className="font-display text-lg font-bold text-ink" /></div>
+                    <div className="mt-1"><Bar value={Math.max(f.value, maxFunnel * 0.02)} max={maxFunnel} height="h-2" delay={100 + i * 90} label={f.stage} /></div>
                   </li>
                 ))}
               </ul>
             </section>
-            <section className="panel" aria-label="Readiness per product">
+            <section className="panel rise-in" style={stagger(4)} aria-label="Readiness per product">
               <div className="panel-head"><h2 className="font-display font-semibold">Readiness per product</h2><span className="mono text-ink-faint">rules passed / apply</span></div>
               <ul className="divide-y divide-line">
-                {d.products.map((p) => (
+                {d.products.map((p, i) => (
                   <li key={p.id}>
                     <Link to={`/products/${p.id}`} className="grid grid-cols-[64px_minmax(0,1fr)_56px] items-center gap-3 px-4 py-2 hover:bg-steel/50">
-                      <span className="mono text-cyan">{p.sku}</span>
-                      <ReadinessBar passed={p.readiness.passed_required} total={p.readiness.applicable_required} />
+                      <span className="mono text-ink">{p.sku}</span>
+                      <ReadinessBar passed={p.readiness.passed_required} total={p.readiness.applicable_required} delay={300 + i * 90} />
                       <span className="text-right font-display font-bold tabular-nums">{p.readiness.passed_required}/{p.readiness.applicable_required}</span>
                     </Link>
                   </li>
@@ -185,13 +214,13 @@ export default function Home() {
             <span className="mono text-ink-faint">{d.attention.length} · conflicts first</span>
           </div>
           <ul className="divide-y divide-line" data-testid="attention-list">
-            {d.attention.map((a) => (
-              <li key={`${a.product_id}-${a.field_path}-${a.kind}`}>
+            {d.attention.map((a, i) => (
+              <li key={`${a.product_id}-${a.field_path}-${a.kind}`} className="rise-in" style={stagger(Math.min(i, 6), 300)}>
                 <Link to={`/products/${a.product_id}?field=${a.field_path}`} className="flex items-start gap-3 px-4 py-2.5 hover:bg-steel/50">
                   {a.kind === "conflict" ? <GitCompare className="mt-0.5 h-4 w-4 shrink-0 text-danger" /> : a.kind === "missing" ? <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber" /> : <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-ink-faint" />}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="mono text-cyan">{a.sku}</span>
+                      <span className="mono text-ink">{a.sku}</span>
                       <span className="mono text-ink">{a.kind === "needs_review" ? "required fields" : a.field_path}</span>
                       <StatusPill status={a.kind === "needs_review" ? "single_source" : a.kind} label={a.kind === "needs_review" ? "needs review" : undefined} />
                     </div>
@@ -210,13 +239,13 @@ export default function Home() {
             <section className="panel" aria-label="Latest pipeline run">
               <div className="panel-head">
                 <h2 className="font-display font-semibold">Latest pipeline run</h2>
-                <Link to={`/pipeline/${d.latest_pipeline.job_id}`} className="text-xs text-cyan hover:underline">Open →</Link>
+                <Link to={`/pipeline/${d.latest_pipeline.job_id}`} className="text-xs text-ink hover:underline">Open →</Link>
               </div>
               <div className="p-4"><WorkSummary pipelineId={d.latest_pipeline.id} compact /></div>
             </section>
           )}
           <section className="panel" aria-label="Your role">
-            <div className="panel-head"><h2 className="font-display font-semibold">Your role · {me?.role}</h2><span className="mono text-ink-faint">enforced by the API</span></div>
+            <div className="panel-head"><h2 className="font-display font-semibold">Your role · {me?.role}</h2><InfoPopover label="About role permissions">Permissions are enforced by the API; the UI only hides what your role cannot do.</InfoPopover></div>
             <ul className="flex flex-wrap gap-1.5 p-4">
               {Object.entries(PERM_LABEL).map(([p, l]) => (
                 <li key={p} className={`rounded-full border px-2 py-0.5 text-[11px] ${perms.includes(p) ? "border-mint/50 text-mint" : "border-line text-ink-faint line-through"}`}>{l}</li>

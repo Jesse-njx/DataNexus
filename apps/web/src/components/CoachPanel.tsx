@@ -150,10 +150,10 @@ export function CoachPanel() {
     {/* on phones the coach docks over the bottom of the page: add room so the last buttons can scroll above it */}
     {!c.minimized && <div className="h-80 sm:hidden" aria-hidden />}
     <aside aria-label="Live demo coach" data-testid="coach"
-      className={`no-print fixed inset-x-2 bottom-2 z-40 rounded-xl border border-cyan/50 bg-graphite/95 shadow-2xl backdrop-blur sm:inset-x-auto sm:bottom-4 sm:w-[360px] ${side === "left" ? "sm:left-4" : "sm:right-4"}`}>
+      className={`no-print fixed inset-x-2 bottom-2 z-40 rounded-xl border border-ink-faint bg-graphite/95 shadow-2xl backdrop-blur sm:inset-x-auto sm:bottom-4 sm:w-[360px] ${side === "left" ? "sm:left-4" : "sm:right-4"}`}>
       <div className="flex items-center gap-2 border-b border-line px-3 py-2">
-        <span className="h-2 w-2 rounded-full bg-cyan pulse-soft" aria-hidden />
-        <span className="eyebrow !text-cyan">Live demo · step {Math.min(idx + 1, total)} of {total}</span>
+        <span className="h-2 w-2 rounded-full bg-ink pulse-soft" aria-hidden />
+        <span className="eyebrow !text-ink">Live demo · step {Math.min(idx + 1, total)} of {total}</span>
         <div className="ml-auto flex items-center gap-0.5">
           <button className="rounded p-1 text-ink-faint hover:text-ink" onClick={() => c.restart()} aria-label="Restart demo" title="Restart demo"><RotateCcw className="h-3.5 w-3.5" /></button>
           <button className="rounded p-1 text-ink-faint hover:text-ink" onClick={() => c.setMinimized(!c.minimized)} aria-label={c.minimized ? "Expand coach" : "Minimise coach"}>
@@ -162,7 +162,7 @@ export function CoachPanel() {
           <button className="rounded p-1 text-ink-faint hover:text-ink" onClick={c.stop} aria-label="Close live demo"><X className="h-4 w-4" /></button>
         </div>
       </div>
-      <div className="h-1 bg-steel" aria-hidden><div className="h-full bg-cyan transition-all duration-500" style={{ width: `${(Math.min(idx, total) / total) * 100}%` }} /></div>
+      <div className="h-1 bg-steel" aria-hidden><div className="h-full bg-ink transition-all duration-500" style={{ width: `${(Math.min(idx, total) / total) * 100}%` }} /></div>
       {!c.minimized && (
         <div className="space-y-2 px-3 py-3" aria-live="polite">
           <div className="flex items-start gap-2">
@@ -171,7 +171,7 @@ export function CoachPanel() {
           </div>
           <p className="text-[13px] leading-relaxed text-ink-dim">{view.body}</p>
           {c.busy ? (
-            <div className="flex items-center gap-2 text-xs text-cyan"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {c.busy}</div>
+            <div className="flex items-center gap-2 text-xs text-ink"><Loader2 className="h-3.5 w-3.5 animate-spin" /> {c.busy}</div>
           ) : (
             <div className="mono text-[10.5px] text-ink-faint">Waiting for {view.waitsFor}.</div>
           )}

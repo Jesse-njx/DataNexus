@@ -160,7 +160,7 @@ export function Scanner({ manufacturerId, canScan }: { manufacturerId?: string; 
     <div className="panel p-4" data-testid="scanner">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="flex items-center gap-2 font-display font-semibold"><ScanLine className="h-4 w-4 text-cyan" /> Scan a document with your camera</h2>
+          <h2 className="flex items-center gap-2 font-display font-semibold"><ScanLine className="h-4 w-4 text-ink" /> Scan a document with your camera</h2>
           <p className="mt-1 max-w-2xl text-xs text-ink-faint">The photo is resized to at most {MAX_SIDE} px in your browser, uploaded through the same validation as any file, and read by local OCR (rapidocr, on this server, no external service). Printed text only; lines under {Math.round((res?.min_confidence ?? 0.6) * 100)}% confidence are dropped, never guessed.</p>
         </div>
         {phase !== "idle" && <button className="btn-ghost !py-1 text-xs" onClick={reset}><X className="h-3.5 w-3.5" /> Start over</button>}
@@ -193,7 +193,7 @@ export function Scanner({ manufacturerId, canScan }: { manufacturerId?: string; 
           <div className="space-y-2 text-sm">
             <div className="mono text-ink-faint">{file?.name} · {file ? Math.round(file.size / 1024) : 0} KB</div>
             {phase === "ready" && <button className="btn-primary w-full" onClick={scan} disabled={!manufacturerId} data-testid="scan-run"><ImageUp className="h-4 w-4" /> Read with local OCR</button>}
-            {(phase === "uploading" || phase === "running") && <div className="flex items-center gap-2 text-cyan" role="status"><RefreshCw className="h-4 w-4 animate-spin" /> {stage}</div>}
+            {(phase === "uploading" || phase === "running") && <div className="flex items-center gap-2 text-ink" role="status"><RefreshCw className="h-4 w-4 animate-spin" /> {stage}</div>}
             {!manufacturerId && <p className="text-xs text-amber">No manufacturer in this workspace yet.</p>}
           </div>
         </div>
@@ -232,7 +232,7 @@ export function Scanner({ manufacturerId, canScan }: { manufacturerId?: string; 
               </div>
               <figcaption className="flex flex-wrap gap-3 border-t border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-600">
                 <span><span className="mr-1 inline-block h-2 w-3 border border-emerald-500 bg-emerald-200" />line used for a field</span>
-                <span><span className="mr-1 inline-block h-2 w-3 border border-cyan-600 bg-cyan-100" />line kept</span>
+                <span><span className="mr-1 inline-block h-2 w-3 border border-slate-600 bg-slate-100" />line kept</span>
                 <span><span className="mr-1 inline-block h-2 w-3 border border-dashed border-red-500" />dropped, low confidence</span>
               </figcaption>
             </figure>
@@ -245,10 +245,10 @@ export function Scanner({ manufacturerId, canScan }: { manufacturerId?: string; 
                   <ul className="divide-y divide-line rounded-lg border border-line">
                     {res.extracted.map((x) => (
                       <li key={x.candidate_id} className="flex flex-wrap items-baseline gap-2 px-3 py-1.5 text-[12.5px]" onMouseEnter={() => setHover(x.chunk_id)} onMouseLeave={() => setHover(null)}>
-                        <span className="mono text-cyan">{x.sku}</span>
+                        <span className="mono text-ink">{x.sku}</span>
                         <span className="mono text-ink">{x.field_path}</span>
                         <span className="text-ink-dim">{x.value}</span>
-                        <Link to={`/products/${x.product_id}?field=${x.field_path}`} className="ml-auto text-xs text-cyan hover:underline">Review →</Link>
+                        <Link to={`/products/${x.product_id}?field=${x.field_path}`} className="ml-auto text-xs text-ink hover:underline">Review →</Link>
                       </li>
                     ))}
                   </ul>
