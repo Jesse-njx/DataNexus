@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { PencilCircle, PencilNote, PencilStrike } from "../components/pencil";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, ExternalLink, FileText, GitCompare, History, LogIn, PencilLine, ShieldCheck } from "lucide-react";
@@ -26,6 +27,7 @@ function anchorLabel(c: Candidate): string {
 }
 
 const GROUP_TAG = ["A", "B", "C", "D"];
+const norm = (v: unknown) => String(v ?? "").trim().toLowerCase();
 
 export default function Product() {
   const { id } = useParams();
@@ -103,7 +105,7 @@ export default function Product() {
       {/* entity card */}
       <section className="panel flex flex-col gap-4 p-4 md:flex-row md:items-center">
         {p.image_url ? (
-          <img src={p.image_url} alt={`${p.sku} illustrative render`} className="h-24 w-36 shrink-0 rounded-lg border border-line object-cover" />
+          <img src={p.image_url} alt={`${p.sku} illustrative render`} className="render-print h-24 w-36 shrink-0 rounded-[3px] border border-line object-cover" />
         ) : (
           <div className="flex h-24 w-36 shrink-0 items-center justify-center rounded-lg border border-dashed border-line text-xs text-ink-faint">No image source</div>
         )}
@@ -173,13 +175,13 @@ export default function Product() {
               <tbody>
                 {required.map((f) => (
                   <tr key={f.field_path} onClick={() => setParams({ field: f.field_path })} aria-selected={f.field_path === fieldPath}
-                    className={`cursor-pointer border-b border-line/60 ${f.field_path === fieldPath ? "bg-ink/5 shadow-[inset_2px_0_0_#E6EDF5]" : "hover:bg-steel/50"}`} data-testid={`field-${f.field_path}`}>
+                    className={`cursor-pointer border-b border-line/60 ${f.field_path === fieldPath ? "bg-ink/5 shadow-[inset_2px_0_0_rgb(var(--dn-linework))]" : "hover:bg-steel/50"}`} data-testid={`field-${f.field_path}`}>
                     <td className="px-3 py-2">
                       <button className="mono text-left text-[12px] text-ink" onClick={() => setParams({ field: f.field_path })}>{f.field_path}</button>
                       {f.required && <span className="ml-1 text-[10px] text-ink-faint">req</span>}
                     </td>
                     <td className="max-w-[150px] truncate px-2 py-2" title={f.display || undefined}>
-                      {f.status === "conflict" ? <span className="text-danger">{f.candidate_groups.length} differing values</span> : f.status === "missing" ? <span className="mono text-ink-faint">null</span> : f.display}
+                      {f.status === "conflict" ? <PencilCircle><span className="text-danger">{f.candidate_groups.length} differing values</span></PencilCircle> : f.status === "missing" ? <span className="mono text-ink-faint">null</span> : f.display}
                     </td>
                     <td className="px-2 py-2"><StatusPill status={f.status} /></td>
                     <td className="mono px-3 py-2 text-right text-ink-faint">{f.source_count}</td>
@@ -216,10 +218,16 @@ export default function Product() {
           ) : (
             <div className="space-y-3 p-4">
               {field.status === "reviewed" && (
-                <div className="rounded-lg border border-mint/40 bg-mint/5 p-3 text-sm">
-                  <div className="flex items-center gap-2 text-mint"><CheckCircle2 className="h-4 w-4" /> Reviewed value: <b className="text-ink">{field.display}</b></div>
-                  <div className="mt-1 text-xs text-ink-dim">“{field.revision?.reason}” · v{field.revision?.version} · {fmtTime(field.revision?.created_at)}</div>
-                  {field.had_conflict && <div className="mt-1 text-xs text-ink-faint">Original conflicting candidates are preserved below.</div>}
+                <div className="rounded-[3px] border border-line bg-graphite p-3 text-sm" data-testid="reviewed-box">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-mint"><CheckCircle2 className="h-4 w-4" /> Reviewed value:{" "}
+                    {field.had_conflict ? <PencilCircle key={field.revision?.version}><b className="text-ink">{field.display}</b></PencilCircle> : <b className="text-ink">{field.display}</b>}
+                  </div>
+                  {field.had_conflict ? (
+                    <PencilNote>REV v{field.revision?.version} · “{field.revision?.reason}” · {fmtTime(field.revision?.created_at)}</PencilNote>
+                  ) : (
+                    <div className="mt-1 text-xs text-ink-dim">“{field.revision?.reason}” · v{field.revision?.version} · {fmtTime(field.revision?.created_at)}</div>
+                  )}
+                  {field.had_conflict && <div className="mt-1 text-xs text-ink-faint">Original conflicting candidates are preserved below; the rejected reading is struck through.</div>}
                 </div>
               )}
               {field.status === "missing" && (
@@ -229,11 +237,17 @@ export default function Product() {
                 {field.candidates.map((c) => {
                   const g = groupOf(c.id);
                   const active = (candId ?? field.candidates[0]?.id) === c.id;
+                  // after a conflict is resolved, mark the candidates like a checked print: accepted circled, rejected struck
+                  const resolved = field.status === "reviewed" && field.had_conflict;
+                  const accepted = resolved && norm(candDisplay(c)) === norm(field.display);
                   return (
-                    <div key={c.id} className={`rounded-lg border p-3 ${active ? "border-evidence bg-evidence/5" : "border-line bg-obsidian/40"}`} data-testid="candidate">
+                    <div key={c.id} className={`rounded-[3px] border p-3 ${active ? "border-evidence bg-evidence/5" : "border-line bg-obsidian/40"}`} data-testid="candidate">
                       <div className="flex items-center justify-between gap-2">
                         {field.had_conflict && <span className="mono rounded bg-steel px-1.5 text-[10px] text-ink-dim">Source {GROUP_TAG[g] ?? "?"}</span>}
-                        <span className="min-w-0 flex-1 truncate font-medium">{candDisplay(c)}</span>
+                        <span className="min-w-0 flex-1 font-medium" data-verdict={resolved ? (accepted ? "accepted" : "rejected") : undefined}>
+                          {!resolved ? candDisplay(c) : accepted ? <PencilCircle delay={150}>{candDisplay(c)}</PencilCircle> : <PencilStrike delay={300}>{candDisplay(c)}</PencilStrike>}
+                        </span>
+                        {resolved && !accepted && <span className="mono shrink-0 text-[10px] uppercase tracking-wider text-danger">rejected</span>}
                       </div>
                       <button className="mt-1.5 block w-full rounded bg-obsidian/70 p-2 text-left font-mono text-[12px] text-ink-dim hover:text-ink" onClick={() => { setCandId(c.id); coachEmit("source-shown"); }} aria-label={`Show source for candidate from ${c.document_name}`}>
                         “{c.evidence[0]?.quote ?? c.raw_value}”
@@ -247,7 +261,7 @@ export default function Product() {
                       </dl>
                       {canReview && field.status !== "missing" && (
                         <label className="mt-2 flex items-center gap-2 text-xs">
-                          <input type="radio" name="cand" className="accent-slate-200" checked={mode === "candidate" && candId === c.id} onChange={() => { setMode("candidate"); setCandId(c.id); }} />
+                          <input type="radio" name="cand" className="accent-violet" checked={mode === "candidate" && candId === c.id} onChange={() => { setMode("candidate"); setCandId(c.id); }} />
                           Use this value
                         </label>
                       )}
@@ -298,6 +312,7 @@ export default function Product() {
         </aside>
       </div>
 
+      <div className="mt-2 flex justify-end"><span className="title-block !static border">DWG. NO. DN-03R · SHEET 1/1</span></div>
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm">
         <Link to={`/graph?product=${p.id}`} className="text-ink hover:underline">View this product in the graph</Link>
         <a href={p.tariff_reference_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-ink-dim hover:text-ink">CBSA Customs Tariff (official reference) <ExternalLink className="h-3.5 w-3.5" /></a>

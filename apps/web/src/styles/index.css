@@ -12,6 +12,76 @@
 @tailwind utilities;
 
 :root {
+  color-scheme: light;
+}
+
+/* ───────────────────────── theme tokens ─────────────────────────
+   Every colour in the app resolves to one of these variables (Tailwind reads them in tailwind.config.js, SVG and
+   React Flow read them through lib/theme.ts). "blueline" is the default: blue linework on a white drawing sheet.
+   The earlier graphite theme is the [data-theme="dark"] block; set that attribute on <html> to switch back. */
+:root,
+[data-theme="blueline"] {
+  --dn-obsidian: 247 245 239; /* #F7F5EF paper */
+  --dn-graphite: 255 255 255; /* #FFFFFF drawing frame fill */
+  --dn-steel: 238 243 250; /* #EEF3FA inner wash */
+  --dn-line: 201 214 232; /* #C9D6E8 inner rules */
+  --dn-ink: 18 40 63; /* #12283F body ink */
+  --dn-ink-dim: 58 82 110; /* #3A526E */
+  --dn-ink-faint: 86 108 136; /* #566C88 */
+  --dn-linework: 30 78 140; /* #1E4E8C blueprint blue */
+  --dn-violet: 30 78 140;
+  --dn-violet-soft: 30 78 140;
+  --dn-cyan: 30 78 140;
+  --dn-evidence: 29 95 209; /* #1D5FD1 evidence links */
+  --dn-danger: 224 58 43; /* #E03A2B reviewer red: conflicts and corrections only */
+  --dn-danger-text: 196 40 28; /* #C4281C */
+  --dn-amber: 185 122 30; /* #B97A1E missing */
+  --dn-amber-text: 138 88 14; /* #8A580E */
+  --dn-mint: 31 122 77; /* #1F7A4D ready / resolved */
+  --dn-frame: rgb(30 78 140 / 0.4); /* frame hairline */
+  --dn-tick: rgb(30 78 140); /* corner ticks */
+  --dn-grid-fine: rgba(30, 80, 160, 0.06);
+  --dn-grid-coarse: rgba(30, 80, 160, 0.09);
+  --dn-radius: 3px;
+  --dn-panel-alpha: 1;
+  --dn-shadow-pop: 0 14px 34px -12px rgba(30, 60, 110, 0.28), 0 2px 6px rgba(30, 60, 110, 0.1);
+  --dn-scrim: rgba(18, 40, 63, 0.38);
+  --dn-focus: 30 78 140;
+  --dn-mark-text: rgb(18 40 63);
+  --dn-titleblock: block;
+  --dn-render-filter: invert(1) hue-rotate(180deg) saturate(0.75) contrast(0.94); /* dark sample renders shown as light prints */
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --dn-obsidian: 11 14 20;
+  --dn-graphite: 20 27 36;
+  --dn-steel: 28 37 48;
+  --dn-line: 38 50 65;
+  --dn-ink: 230 237 245;
+  --dn-ink-dim: 154 168 184;
+  --dn-ink-faint: 100 116 139;
+  --dn-linework: 148 163 184;
+  --dn-violet: 139 92 246;
+  --dn-violet-soft: 167 139 250;
+  --dn-cyan: 34 211 238;
+  --dn-evidence: 59 130 246;
+  --dn-danger: 240 82 82;
+  --dn-danger-text: 240 82 82;
+  --dn-amber: 245 158 11;
+  --dn-amber-text: 245 158 11;
+  --dn-mint: 52 211 153;
+  --dn-frame: rgb(38 50 65);
+  --dn-tick: transparent;
+  --dn-grid-fine: rgba(148, 163, 184, 0.05);
+  --dn-grid-coarse: transparent;
+  --dn-radius: 12px;
+  --dn-panel-alpha: 0.8;
+  --dn-shadow-pop: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+  --dn-scrim: rgba(0, 0, 0, 0.6);
+  --dn-focus: 230 237 245;
+  --dn-mark-text: #fff;
+  --dn-titleblock: none;
+  --dn-render-filter: none;
   color-scheme: dark;
 }
 
@@ -21,31 +91,49 @@ body,
   min-height: 100%;
 }
 
+/* The drawing sheet: a two-scale grid (10px / 50px). It is texture only and never carries information. */
 body {
   @apply bg-obsidian text-ink font-sans antialiased;
   background-image:
-    radial-gradient(1200px 600px at 85% -10%, rgba(148, 163, 184, 0.07), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(148, 163, 184, 0.04), transparent 60%);
+    linear-gradient(var(--dn-grid-coarse) 1px, transparent 1px),
+    linear-gradient(90deg, var(--dn-grid-coarse) 1px, transparent 1px),
+    linear-gradient(var(--dn-grid-fine) 1px, transparent 1px),
+    linear-gradient(90deg, var(--dn-grid-fine) 1px, transparent 1px);
+  background-size: 50px 50px, 50px 50px, 10px 10px, 10px 10px;
   background-attachment: fixed;
 }
 
-/* restrained industrial texture: a fine engineering grid */
+/* The page already carries the grid; this hook is kept for sections that asked for it explicitly. */
 .grid-texture {
-  background-image:
-    linear-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 163, 184, 0.05) 1px, transparent 1px);
-  background-size: 32px 32px;
+  background-image: none;
 }
 
 :focus-visible {
-  outline: 2px solid #e6edf5;
+  outline: 2px solid rgb(var(--dn-focus));
   outline-offset: 2px;
-  border-radius: 6px;
+  border-radius: 4px;
 }
 
 @layer components {
+  /* A panel is a drawing frame: flat fill, hairline, corner ticks. No shadow. */
   .panel {
-    @apply rounded-xl border border-line bg-graphite/80 backdrop-blur-sm;
+    position: relative;
+    border: 1px solid var(--dn-frame);
+    border-radius: var(--dn-radius);
+    background-color: rgb(var(--dn-graphite) / var(--dn-panel-alpha));
+    background-image:
+      linear-gradient(var(--dn-tick), var(--dn-tick)), linear-gradient(var(--dn-tick), var(--dn-tick)),
+      linear-gradient(var(--dn-tick), var(--dn-tick)), linear-gradient(var(--dn-tick), var(--dn-tick)),
+      linear-gradient(var(--dn-tick), var(--dn-tick)), linear-gradient(var(--dn-tick), var(--dn-tick)),
+      linear-gradient(var(--dn-tick), var(--dn-tick)), linear-gradient(var(--dn-tick), var(--dn-tick));
+    background-repeat: no-repeat;
+    background-size: 9px 1.5px, 1.5px 9px, 9px 1.5px, 1.5px 9px, 9px 1.5px, 1.5px 9px, 9px 1.5px, 1.5px 9px;
+    background-position: left 0 top 0, left 0 top 0, right 0 top 0, right 0 top 0, left 0 bottom 0, left 0 bottom 0, right 0 bottom 0, right 0 bottom 0;
+  }
+  /* Mono title block, bottom-right of a major frame. */
+  .title-block {
+    display: var(--dn-titleblock);
+    @apply pointer-events-none absolute bottom-0 right-0 z-10 border-l border-t border-line bg-graphite px-2 py-1 font-mono text-[9.5px] uppercase tracking-[0.14em] text-ink-faint;
   }
   .panel-head {
     @apply flex items-center justify-between gap-3 border-b border-line px-4 py-3;
@@ -54,13 +142,13 @@ body {
     @apply font-mono text-[11px] uppercase tracking-[0.16em] text-ink-faint;
   }
   .h-display {
-    @apply font-display font-bold tracking-tight text-ink;
+    @apply font-display font-bold tracking-tight text-violet;
   }
   .btn {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-primary {
-    @apply btn bg-ink text-obsidian hover:bg-white;
+    @apply btn bg-ink text-obsidian hover:bg-ink/85;
   }
   .btn-violet {
     @apply btn border border-ink-faint bg-steel text-ink hover:border-ink-dim hover:bg-line;
@@ -99,17 +187,24 @@ body {
 .react-flow__attribution {
   display: none;
 }
+.react-flow__controls {
+  box-shadow: none !important;
+  border: 1px solid var(--dn-frame);
+}
 .react-flow__controls button {
-  background: #141b24 !important;
-  border-color: #263241 !important;
-  fill: #e6edf5 !important;
+  background: rgb(var(--dn-graphite)) !important;
+  border-color: rgb(var(--dn-line)) !important;
+  fill: rgb(var(--dn-ink)) !important;
+}
+.react-flow__node {
+  box-shadow: none !important;
 }
 
 .evidence-mark {
-  background: rgba(59, 130, 246, 0.28);
-  box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.8);
-  border-radius: 3px;
-  color: #fff;
+  background: rgb(var(--dn-evidence) / 0.18);
+  box-shadow: 0 0 0 1px rgb(var(--dn-evidence) / 0.8);
+  border-radius: 2px;
+  color: var(--dn-mark-text);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -127,10 +222,10 @@ body {
 @keyframes dn-coach-ring {
   0%,
   100% {
-    box-shadow: 0 0 0 2px rgba(230, 237, 245, 0.95), 0 0 0 6px rgba(230, 237, 245, 0.16);
+    box-shadow: 0 0 0 2px rgb(var(--dn-focus) / 0.95), 0 0 0 6px rgb(var(--dn-focus) / 0.16);
   }
   50% {
-    box-shadow: 0 0 0 2px rgba(230, 237, 245, 0.95), 0 0 0 10px rgba(230, 237, 245, 0.04);
+    box-shadow: 0 0 0 2px rgb(var(--dn-focus) / 0.95), 0 0 0 10px rgb(var(--dn-focus) / 0.04);
   }
 }
 [data-coach-target] {
@@ -206,9 +301,9 @@ body {
   to { opacity: 1; transform: none; }
 }
 @keyframes dn-ring-flash {
-  0% { box-shadow: 0 0 0 0 rgba(230, 237, 245, 0); }
-  25% { box-shadow: 0 0 0 2px rgba(230, 237, 245, 0.9); }
-  100% { box-shadow: 0 0 0 6px rgba(230, 237, 245, 0); }
+  0% { box-shadow: 0 0 0 0 rgb(var(--dn-focus) / 0); }
+  25% { box-shadow: 0 0 0 2px rgb(var(--dn-focus) / 0.9); }
+  100% { box-shadow: 0 0 0 6px rgb(var(--dn-focus) / 0); }
 }
 @keyframes dn-stage-pulse {
   0%, 100% { opacity: 0.35; }
@@ -247,3 +342,47 @@ body {
 
 /* info popover */
 .info-pop { animation: dn-scale-in var(--dur-1) var(--ease) both; transform-origin: top right; }
+
+/* ───────────────────────── red pencil ─────────────────────────
+   Reviewer red is rationed to conflicts and corrections. A resolved conflict is marked the way a checker marks a
+   print: the rejected value is struck through, the accepted one is circled, and the reason is a red mono note under
+   a short red rule. The strokes draw themselves once (stroke-dashoffset), or appear at once with reduced motion. */
+@keyframes dn-pencil-draw {
+  from { stroke-dashoffset: var(--len, 400); }
+  to { stroke-dashoffset: 0; }
+}
+.pencil-stroke {
+  fill: none;
+  stroke: rgb(var(--dn-danger));
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: var(--len, 400);
+  animation: dn-pencil-draw 700ms var(--ease) both;
+  animation-delay: var(--d, 0ms);
+  vector-effect: non-scaling-stroke;
+}
+.pencil-note {
+  @apply mt-2 inline-block border-t-2 border-danger pt-1 font-mono text-[11.5px] leading-snug text-danger;
+}
+/* Missing = amber hatch. */
+.hatch-missing {
+  background-image: repeating-linear-gradient(135deg, rgb(var(--dn-amber) / 0.28) 0 1.5px, transparent 1.5px 6px);
+}
+/* Extraction scan: a blue light band sweeping the sheet. */
+@keyframes dn-scan-sweep {
+  from { transform: translateY(-100%); }
+  to { transform: translateY(900%); }
+}
+.scan-band {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 12%;
+  background: linear-gradient(to bottom, transparent, rgb(var(--dn-evidence) / 0.28) 70%, rgb(var(--dn-evidence) / 0.75));
+  border-bottom: 1.5px solid rgb(var(--dn-evidence));
+  animation: dn-scan-sweep 1.6s linear infinite;
+}
+/* The bundled sample renders were drawn on a dark ground; on the blueline sheet they are shown as prints. */
+.render-print {
+  filter: var(--dn-render-filter);
+}

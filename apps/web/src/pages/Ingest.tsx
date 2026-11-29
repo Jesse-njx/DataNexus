@@ -5,7 +5,7 @@ import { Camera, FileImage, FileSpreadsheet, FileText, FileType, Globe, Play, Re
 import { api, ApiError, fmtBytes, fmtTime, idemKey, uploadFile } from "../lib/api";
 import { useSession } from "../lib/session";
 import type { DocumentRow } from "../lib/types";
-import { DataModeBadge, ErrorBox, Spinner, StatusPill } from "../components/ui";
+import { DataModeBadge, ErrorBox, Spinner, StatusPill, TitleBlock } from "../components/ui";
 import { coachEmit } from "../lib/coach";
 import { Scanner } from "../components/Scanner";
 
@@ -30,7 +30,7 @@ interface QueueItem {
 }
 
 function KindIcon({ d }: { d: DocumentRow }) {
-  if (d.kind === "image") return <img src={`/api/v1/documents/${d.id}/file`} alt="" className="h-12 w-12 rounded-md border border-line object-cover" />;
+  if (d.kind === "image") return <img src={`/api/v1/documents/${d.id}/file`} alt="" className="render-print h-12 w-12 rounded-[3px] border border-line object-cover" />;
   const I = d.kind === "pdf" ? FileText : d.kind === "csv" || d.kind === "xlsx" ? FileSpreadsheet : d.kind === "html" ? Globe : FileType;
   return (
     <div className="flex h-12 w-12 flex-col items-center justify-center rounded-md border border-line bg-steel">
@@ -231,7 +231,7 @@ export default function Ingest() {
             <ul className="divide-y divide-line">
               {docs.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                  <input type="checkbox" className="h-4 w-4 accent-slate-200" checked={sel.has(d.id)} aria-label={`Select ${d.filename}`}
+                  <input type="checkbox" className="h-4 w-4 accent-violet" checked={sel.has(d.id)} aria-label={`Select ${d.filename}`}
                     onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(d.id); else n.delete(d.id); setSelected(n); }} />
                   <KindIcon d={d} />
                   <div className="min-w-0 flex-1">
@@ -260,6 +260,7 @@ export default function Ingest() {
                 </li>
               ))}
             </ul>
+            <TitleBlock no="DN-01" inline />
           </div>
         </section>
 
@@ -290,7 +291,7 @@ export default function Ingest() {
             </div>
             <div className="rounded-lg border border-line bg-obsidian/50 p-3">
               <label className="flex items-start gap-2">
-                <input type="checkbox" className="mt-1 h-4 w-4 accent-slate-200" checked={!!settings.allow_external_model} disabled={!can("settings") || settingsM.isPending}
+                <input type="checkbox" className="mt-1 h-4 w-4 accent-violet" checked={!!settings.allow_external_model} disabled={!can("settings") || settingsM.isPending}
                   onChange={(e) => settingsM.mutate({ language: settings.language ?? "en", allow_external_model: e.target.checked })} data-testid="allow-llm" />
                 <span>
                   <span className="block font-medium">Allow external model to read documents</span>

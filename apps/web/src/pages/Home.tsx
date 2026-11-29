@@ -9,7 +9,7 @@ import { useCoach } from "../lib/coach";
 import { Graph3D, G3Legend, nodeTarget, type G3Edge, type G3Node } from "../components/Graph3D";
 import { Bar, CountUp, InfoPopover, ReadinessRing, ringSegments } from "../components/motion";
 import { WorkSummary } from "../components/WorkSummary";
-import { DataModeBadge, Empty, ErrorBox, ReadinessBar, Spinner, StatusPill } from "../components/ui";
+import { DataModeBadge, Empty, ErrorBox, ReadinessBar, Spinner, StatusPill, TitleBlock } from "../components/ui";
 
 const stagger = (i: number, base = 0) => ({ "--i": i, "--d": `${base}ms` }) as CSSProperties;
 
@@ -94,7 +94,7 @@ export default function Home() {
   const maxFunnel = useMemo(() => Math.max(1, ...(d?.funnel ?? []).map((f) => f.value)), [d]);
   const segments = useMemo(() => {
     const conflicted = new Set((d?.attention ?? []).filter((a) => a.kind === "conflict").map((a) => a.product_id));
-    return ringSegments((d?.products ?? []).map((p) => ({ id: p.id, status: p.status, passed: p.readiness.passed_required, hasConflict: conflicted.has(p.id) })));
+    return ringSegments((d?.products ?? []).map((p) => ({ id: p.id, status: p.status, passed: p.readiness.passed_required, applicable: p.readiness.applicable_required, hasConflict: conflicted.has(p.id) })));
   }, [d]);
   const perms = (me?.permissions ?? []).filter((p) => PERM_LABEL[p]);
 
@@ -130,13 +130,14 @@ export default function Home() {
               <h2 className="font-display font-semibold">Readiness across all products</h2>
               <InfoPopover label="How overall readiness is computed">
                 Required rules passed ÷ required rules that apply, summed over every product ({k.readiness.passed_required}/{k.readiness.applicable_required}).
-                Each product&apos;s passed rules are coloured by its state: marked ready by a reviewer, still in review, or blocked by an open conflict.
+                The dial counts rules only: passed rules (green once the product is marked ready, blue while in review) and rules not yet passed (red where the product has an open conflict, amber hatch otherwise).
                 Ruleset: illustrative <span className="mono">demo-ca-export@1.0.0</span>. It measures data completeness for review, not legal compliance.
               </InfoPopover>
             </div>
             <ReadinessRing passed={k.readiness.passed_required} applicable={k.readiness.applicable_required} segments={segments} testId="home-ring"
               caption="Rule-based demo ruleset · sources linked per field" />
           </div>
+          <TitleBlock no="DN-00" />
         </section>
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2" aria-label="Key figures">
           <Kpi index={1} label="Products resolved" value={k.products.value} sub={`${k.products.ready} marked ready by a reviewer`} how={k.products.how} testId="kpi-products" />

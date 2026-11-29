@@ -8,6 +8,8 @@
  * told apart by size and the glyph inside, not by hue.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { wobblyPath } from "../lib/wobble";
+import { C } from "../lib/theme";
 import { useReducedMotion } from "../lib/motion";
 
 export interface G3Node { id: string; type: string; label: string; sublabel?: string | null; status?: string; ref?: string; field_path?: string; product_id?: string }
@@ -15,18 +17,18 @@ export interface G3Edge { id: string; source: string; target: string; type: stri
 
 /** Status colours (the only saturated colours in the graph) plus the neutral greys used for node types. */
 export const G3_COLORS: Record<string, string> = {
-  product: "#E6EDF5",
-  supplier: "#94A3B8",
-  source: "#94A3B8",
-  field: "#64748B",
-  material: "#64748B",
-  dimensions: "#64748B",
-  origin: "#64748B",
-  issue: "#F05252",
-  conflict: "#F05252",
-  missing: "#F59E0B",
-  reviewed: "#34D399",
-  evidence: "#3B82F6",
+  product: C.linework,
+  supplier: C.inkDim,
+  source: C.inkDim,
+  field: C.inkFaint,
+  material: C.inkFaint,
+  dimensions: C.inkFaint,
+  origin: C.inkFaint,
+  issue: C.conflict,
+  conflict: C.conflict,
+  missing: C.missing,
+  reviewed: C.ready,
+  evidence: C.evidence,
 };
 const RADIUS: Record<string, number> = { product: 18, supplier: 13, source: 13, issue: 12, evidence: 5 };
 const FIELD = new Set(["field", "material", "dimensions", "origin"]);
@@ -169,6 +171,13 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
 }) {
   // Display-only radial spread: the force layout packs most nodes into a dense core with a few outliers, which reads
   // as a dot cluster at demo distance. r' = rmax·(r/rmax)^0.55 keeps the order of distances but opens the core up.
+  const wrap = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(800);
+  const H = height;
+  const padX = compact ? 64 : 84;
+  // How far the layout is flattened vertically so that its outline has the proportions of the frame (wide panels get a
+  // flatter graph). 0.31 is the height the depth axis already adds at the resting pitch.
+  const squash = Math.max(0.24, Math.min(0.6, ((H - 56) / Math.max(1, W - 2 * padX) - 0.31) / 0.95));
   const pos = useMemo(() => {
     const raw = layout3d(nodes, edges);
     const rmax = Math.max(1, ...[...raw.values()].map((p) => Math.hypot(...p)));
@@ -176,13 +185,10 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
     raw.forEach((p, id) => {
       const r = Math.hypot(...p);
       const k = r > 0 ? (rmax * Math.pow(r / rmax, 0.55)) / r : 0;
-      out.set(id, [p[0] * k, p[1] * k * 0.6, p[2] * k]); // y squashed: panels are wide, and yaw keeps y unchanged
+      out.set(id, [p[0] * k, p[1] * k * squash, p[2] * k]); // y squashed: panels are wide, and yaw keeps y unchanged
     });
     return out;
-  }, [nodes, edges]);
-  const wrap = useRef<HTMLDivElement>(null);
-  const [W, setW] = useState(800);
-  const H = height;
+  }, [nodes, edges, squash]);
   const [angle, setAngle] = useState({ yaw: 0.6, pitch: -0.32 });
   const [hover, setHover] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; moved: boolean } | null>(null);
@@ -202,12 +208,11 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
     return () => ro.disconnect();
   }, []);
 
-  const padX = compact ? 64 : 84;
   const points = useMemo(() => [...pos.values()], [pos]);
   // safe fit: fits from every yaw angle. The camera then zooms smoothly towards the fit for the current angle, so the
   // graph fills the panel as it turns (a slow "breathing" camera) without ever clipping a node.
   const safeFit = useMemo(() => fitScale(points, W, H, -0.32, padX, 34, 22), [points, W, H, padX]);
-  const target = Math.min(safeFit * 1.6, fitScale(points, W, H, angle.pitch, padX, 34, 22, [angle.yaw]));
+  const target = Math.min(safeFit * 2.4, fitScale(points, W, H, angle.pitch, padX, 34, 22, [angle.yaw]));
   const fitRef = useRef<number | null>(null);
   const fit = fitRef.current == null || reduce || dragging ? target : Math.min(target, fitRef.current + (target - fitRef.current) * 0.05);
   useEffect(() => {
@@ -230,12 +235,23 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
     return () => cancelAnimationFrame(raf);
   }, [reduce, paused]);
 
-  const projected = nodes.map((n) => {
+  const raw2d = nodes.map((n) => {
     const p = pos.get(n.id) ?? [0, 0, 0];
     const r = rotate([p[0] * fit, p[1] * fit, p[2] * fit], angle.yaw, angle.pitch);
     const s = F / (D + r[2]);
     return { n, x: W / 2 + r[0] * s, y: H / 2 + r[1] * s, z: r[2], s };
   });
+  // Zoom to fit: the projected outline is stretched (at most 2x per axis) onto the padded frame, so the drawing fills
+  // its sheet at every angle instead of floating in the middle. The outline changes smoothly as the graph turns.
+  const projected = (() => {
+    if (raw2d.length < 2) return raw2d;
+    const xs = raw2d.map((p) => p.x), ys = raw2d.map((p) => p.y);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const fx0 = padX, fx1 = W - padX, fy0 = 46, fy1 = H - 40;
+    const kx = Math.max(1, Math.min(2, (fx1 - fx0) / Math.max(1, x1 - x0)));
+    const ky = Math.max(1, Math.min(2, (fy1 - fy0) / Math.max(1, y1 - y0)));
+    return raw2d.map((p) => ({ ...p, x: (fx0 + fx1) / 2 + (p.x - (x0 + x1) / 2) * kx, y: (fy0 + fy1) / 2 + (p.y - (y0 + y1) / 2) * ky }));
+  })();
   const byId = new Map(projected.map((p) => [p.n.id, p]));
   const zs = projected.map((p) => p.z);
   const zMin = Math.min(...zs, 0), zMax = Math.max(...zs, 1);
@@ -298,7 +314,7 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
       lastSlot.current.set(p.n.id, chosen);
       placed.push(box);
       const sc = statusColor(p.n);
-      out.push({ id: p.n.id, text, x: (box.x0 + box.x1) / 2, y: box.y1 - 4, size, important, color: p.n.type === "issue" && sc ? sc : "#E6EDF5" });
+      out.push({ id: p.n.id, text, x: (box.x0 + box.x1) / 2, y: box.y1 - 4, size, important, color: p.n.type === "issue" && sc ? sc : C.ink });
     }
     return out;
   })();
@@ -330,8 +346,8 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
         onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp} data-testid="graph-3d" style={{ cursor: dragging ? "grabbing" : "grab" }}>
         <defs>
           <radialGradient id="g3-floor" cx="50%" cy="55%" r="55%">
-            <stop offset="0%" stopColor="#94A3B8" stopOpacity="0.07" />
-            <stop offset="100%" stopColor="#94A3B8" stopOpacity="0" />
+            <stop offset="0%" stopColor={C.linework} stopOpacity="0.06" />
+            <stop offset="100%" stopColor={C.linework} stopOpacity="0" />
           </radialGradient>
         </defs>
         <ellipse cx={W / 2} cy={H / 2 + H * 0.06} rx={W * 0.46} ry={H * 0.42} fill="url(#g3-floor)" />
@@ -343,21 +359,21 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
             const conflict = e.type === "contradicts";
             const evidence = e.type === "extracted_from" || e.type === "supports";
             const dd = (depth(a.z) + depth(b.z)) / 2;
-            return (
-              <line key={e.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-                stroke={conflict ? G3_COLORS.conflict : evidence ? G3_COLORS.evidence : "#475569"}
-                strokeWidth={conflict ? 2.6 : lit ? 1.8 : evidence ? 1.2 : 1}
-                strokeDasharray={conflict ? "7 5" : undefined}
-                className={conflict && !hover ? "g3-conflict-edge" : undefined}
-                opacity={hover ? (lit ? 0.95 : 0.07) : conflict ? 0.95 : (evidence ? 0.22 : 0.16) + dd * 0.4} />
-            );
+            const paint = {
+              stroke: conflict ? G3_COLORS.conflict : evidence ? G3_COLORS.evidence : C.inkFaint,
+              strokeWidth: conflict ? 2.6 : lit ? 1.8 : evidence ? 1.2 : 1,
+              opacity: hover ? (lit ? 0.95 : 0.07) : conflict ? 0.95 : (evidence ? 0.22 : 0.16) + dd * 0.4,
+            };
+            // conflicts are pencilled in by hand: red, dashed, slightly unsteady
+            if (conflict) return <path key={e.id} d={wobblyPath(a.x, a.y, b.x, b.y, 2.2)} fill="none" strokeDasharray="7 5" strokeLinecap="round" className={hover ? undefined : "g3-conflict-edge"} data-edge="contradicts" {...paint} />;
+            return <line key={e.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} {...paint} />;
           })}
         </g>
         {order.map(({ n, x, y, z, s }) => {
           const dd = depth(z);
           const r = radius(n, s);
           const sc = statusColor(n);
-          const neutral = G3_COLORS[n.type] ?? "#64748B";
+          const neutral = G3_COLORS[n.type] ?? C.inkFaint;
           const dim = focus && hover !== n.id && !focus.has(n.id);
           const can = clickable(n);
           const big = n.type in GLYPH;
@@ -374,7 +390,7 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
               data-node-type={n.type} data-node-label={n.label}>
               <g className="g3-node-in" style={{ "--d": `${delay}ms` } as CSSProperties}>
                 {sc && (n.type === "issue" || n.status === "conflict") && <circle r={r + 5} fill="none" stroke={sc} strokeWidth={1.4} className="pulse-soft" />}
-                <circle r={r} fill={n.type === "product" ? "#1C2530" : "#111720"} stroke={sc ?? neutral} strokeWidth={n.type === "product" ? 2.4 : big ? 1.6 : 1.4} />
+                <circle r={r} fill={n.type === "product" ? C.wash : C.panel} stroke={sc ?? neutral} strokeWidth={n.type === "product" ? 2.4 : big ? 1.6 : 1.4} />
                 {big ? (
                   <g transform={`translate(${-r * 0.55},${-r * 0.55}) scale(${(r * 1.1) / 24})`}>
                     <path d={GLYPH[n.type]} fill="none" stroke={sc ?? neutral} strokeWidth={n.type === "issue" ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" />
@@ -390,14 +406,14 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
           {labels.map((l) => (
             <text key={l.id} x={l.x} y={l.y} textAnchor="middle" fontSize={l.size} fill={l.color} fontWeight={l.important ? 500 : 400}
               fontFamily="IBM Plex Mono, monospace" opacity={hover && hover !== l.id && !focus?.has(l.id) ? 0.25 : l.important ? 1 : 0.75}
-              style={{ paintOrder: "stroke", stroke: "#0B0E14", strokeWidth: 4, strokeLinejoin: "round" }} data-label-for={l.id}>
+              style={{ paintOrder: "stroke", stroke: C.paper, strokeWidth: 4, strokeLinejoin: "round" }} data-label-for={l.id}>
               {l.text}
             </text>
           ))}
         </g>
       </svg>
       {hovered && (
-        <div className="scale-in pointer-events-none absolute left-3 top-3 max-w-[300px] rounded-lg border border-line bg-obsidian/95 px-3 py-2 text-xs">
+        <div className="scale-in pointer-events-none absolute left-3 top-3 max-w-[300px] rounded-[3px] border border-line bg-graphite px-3 py-2 text-xs shadow-2xl">
           <div className="mono uppercase text-ink-faint">{hovered.n.type === "source" ? "document" : hovered.n.type}{hovered.n.status ? ` · ${hovered.n.status}` : ""}</div>
           <div className="break-words text-ink">{fullLabel(hovered.n)}</div>
           {hovered.n.sublabel && hovered.n.type !== "product" && <div className="text-ink-dim">{hovered.n.sublabel}</div>}
@@ -416,9 +432,9 @@ export function G3Legend({ className = "" }: { className?: string }) {
   const ring = (c: string, size = 10) => <span className="inline-block rounded-full border-2" style={{ width: size, height: size, borderColor: c }} />;
   return (
     <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2 ${className}`}>
-      {item(ring("#E6EDF5", 12), "product")}
-      {item(ring("#64748B", 8), "field")}
-      {item(ring("#94A3B8", 10), "document")}
+      {item(ring(C.ink, 12), "product")}
+      {item(ring(C.inkFaint, 8), "field")}
+      {item(ring(C.inkDim, 10), "document")}
       <span className="h-3 w-px bg-line" aria-hidden />
       {item(<span className="inline-block h-0.5 w-4 bg-evidence" />, "evidence link")}
       {item(<span className="inline-block w-4 border-t-2 border-dashed border-danger" />, "conflict")}

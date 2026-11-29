@@ -1,12 +1,14 @@
 import { useMemo, useState } from "react";
+import { C } from "../lib/theme";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Background, Controls, Position, ReactFlow, type Edge, type Node } from "@xyflow/react";
+import { Background, BaseEdge, Controls, Position, ReactFlow, type Edge, type EdgeProps, type Node } from "@xyflow/react";
+import { wobblyPath } from "../lib/wobble";
 import "@xyflow/react/dist/style.css";
 import { Search } from "lucide-react";
 import { api } from "../lib/api";
 import type { ProductSummary } from "../lib/types";
-import { Empty, ErrorBox, Spinner, StatusPill } from "../components/ui";
+import { Empty, ErrorBox, Spinner, StatusPill, TitleBlock } from "../components/ui";
 import { Graph3D, G3Legend, nodeTarget, type G3Edge, type G3Node } from "../components/Graph3D";
 import { InfoPopover } from "../components/motion";
 
@@ -15,24 +17,33 @@ interface GEdge { id: string; source: string; target: string; type: string; fiel
 
 /** Node types are neutral greys; saturated colour is reserved for status (issue = conflict/missing, evidence = blue). */
 export const NODE_COLORS: Record<string, string> = {
-  product: "#E6EDF5",
-  source: "#94A3B8",
-  evidence: "#3B82F6",
-  material: "#94A3B8",
-  dimensions: "#94A3B8",
-  origin: "#94A3B8",
-  supplier: "#94A3B8",
-  tariff: "#94A3B8",
-  issue: "#F05252",
-  field: "#94A3B8",
+  product: C.ink,
+  source: C.inkDim,
+  evidence: C.evidence,
+  material: C.inkDim,
+  dimensions: C.inkDim,
+  origin: C.inkDim,
+  supplier: C.inkDim,
+  tariff: C.inkDim,
+  issue: C.conflict,
+  field: C.inkDim,
 };
 const EDGE_STYLE: Record<string, { stroke: string; dash?: string; width: number }> = {
-  extracted_from: { stroke: "#3B82F6", width: 1.2 },
-  supports: { stroke: "#3B82F6", width: 1.4 },
-  contradicts: { stroke: "#F05252", dash: "6 4", width: 2.4 },
-  belongs_to: { stroke: "#475569", width: 1.2 },
-  suggested_by: { stroke: "#64748B", dash: "2 3", width: 1.2 },
+  extracted_from: { stroke: C.evidence, width: 1.2 },
+  supports: { stroke: C.evidence, width: 1.4 },
+  contradicts: { stroke: C.conflict, dash: "6 4", width: 2.4 },
+  belongs_to: { stroke: C.inkFaint, width: 1.2 },
+  suggested_by: { stroke: C.inkFaint, dash: "2 3", width: 1.2 },
 };
+
+/** A "contradicts" edge, pencilled in by the reviewer: red, dashed, and not quite straight. */
+function PencilEdge({ id, sourceX, sourceY, targetX, targetY, style, label, labelStyle, labelBgStyle, labelBgPadding }: EdgeProps) {
+  return (
+    <BaseEdge id={id} path={wobblyPath(sourceX, sourceY, targetX, targetY, 1.8)} style={{ ...style, strokeLinecap: "round" }} interactionWidth={18}
+      label={label} labelX={(sourceX + targetX) / 2} labelY={(sourceY + targetY) / 2 - 11} labelStyle={labelStyle} labelBgStyle={labelBgStyle} labelBgPadding={labelBgPadding} />
+  );
+}
+const edgeTypes = { pencil: PencilEdge };
 
 const FIELD_TYPES = new Set(["field", "material", "dimensions", "origin"]);
 function column(n: GNode, focused: boolean): number {
@@ -45,9 +56,19 @@ function column(n: GNode, focused: boolean): number {
 }
 
 /** Deterministic column layout: columns by node type, rows ordered by the barycenter of neighbours in earlier columns. */
+/** The canvas frame is about 1.7 : 1. Rows are spaced so the laid-out graph has the same proportions and fills it. */
+const FRAME_ASPECT = 1.7;
+const NODE_W = 180, NODE_H = 56;
+
 export function layout(nodes: GNode[], edges: GEdge[], focused: boolean) {
   const COL_W = focused ? 250 : 300;
-  const ROW_H = focused ? 66 : 84;
+  const colCount = new Map<number, number>();
+  nodes.forEach((n) => colCount.set(column(n, focused), (colCount.get(column(n, focused)) ?? 0) + 1));
+  const span = colCount.size ? Math.max(...colCount.keys()) - Math.min(...colCount.keys()) : 0;
+  const tallest = Math.max(1, ...colCount.values());
+  const width = span * COL_W + NODE_W;
+  // row pitch that makes the bounding box match the frame; never tighter than the cards allow, never absurdly loose
+  const ROW_H = tallest > 1 ? Math.max(NODE_H + 10, Math.min(150, (width / FRAME_ASPECT - NODE_H) / (tallest - 1))) : NODE_H + 10;
   const nbrs = new Map<string, string[]>();
   edges.forEach((e) => {
     nbrs.set(e.source, [...(nbrs.get(e.source) ?? []), e.target]);
@@ -96,7 +117,7 @@ export default function Graph() {
   const term = search.trim().toLowerCase();
 
   const rfNodes: Node[] = laid.map((n) => {
-    const c = n.type === "issue" && n.status === "missing" ? "#F59E0B" : NODE_COLORS[n.type] ?? "#64748B";
+    const c = n.type === "issue" && n.status === "missing" ? C.missing : NODE_COLORS[n.type] ?? C.inkFaint;
     const match = !term || `${n.label} ${n.sublabel ?? ""}`.toLowerCase().includes(term);
     const conflict = n.status === "conflict";
     return {
@@ -117,12 +138,12 @@ export default function Graph() {
       },
       style: {
         width: n.type === "product" ? 190 : 170,
-        background: n.type === "product" ? "#1C2530" : "#141B24",
-        border: `1px solid ${conflict ? "#F05252" : sel?.id === n.id ? "#E6EDF5" : n.type === "product" ? "#64748B" : "#263241"}`,
-        borderRadius: 10,
+        background: n.type === "product" ? C.wash : C.panel,
+        border: `1px solid ${conflict ? C.conflict : sel?.id === n.id ? C.ink : n.type === "product" ? C.inkFaint : C.rule}`,
+        borderRadius: 2,
         padding: "6px 9px",
         opacity: match ? 1 : 0.25,
-        color: "#E6EDF5",
+        color: C.ink,
       },
       draggable: true,
     };
@@ -137,10 +158,11 @@ export default function Graph() {
       id: e.id,
       source: flip ? e.target : e.source,
       target: flip ? e.source : e.target,
-      type: same ? "default" : "smoothstep",
+      type: e.type === "contradicts" ? "pencil" : same ? "default" : "smoothstep",
       label: e.type === "contradicts" ? "contradicts" : undefined,
-      labelStyle: { fill: "#F05252", fontSize: 10, fontFamily: "IBM Plex Mono" },
-      labelBgStyle: { fill: "#0B0E14" },
+      labelStyle: { fill: C.conflict, fontSize: 10, fontFamily: "IBM Plex Mono" },
+      labelBgStyle: { fill: C.panel, fillOpacity: 1 },
+      labelBgPadding: [5, 3] as [number, number],
       style: { stroke: st.stroke, strokeWidth: st.width, strokeDasharray: st.dash, cursor: e.type === "contradicts" ? "pointer" : undefined },
       animated: false,
       // evidence<->evidence contradictions sit in one column; they are listed in the side panel instead of looping on canvas
@@ -183,7 +205,8 @@ export default function Graph() {
         <button role="tab" aria-selected={view3d} className={`rounded-md px-3 py-1.5 text-sm transition-colors ${view3d ? "bg-steel text-ink" : "text-ink-dim hover:text-ink"}`} onClick={() => setParams({ view: "3d" })} data-testid="graph-3d-tab">3D overview</button>
       </div>
       {view3d ? (
-        <section className="panel isolate mt-4 overflow-hidden" aria-label="3D graph canvas">
+        <section className="panel isolate relative mt-4 overflow-hidden" aria-label="3D graph canvas">
+          <TitleBlock no="DN-03" sheet="2/2" />
           <div className="panel-head">
             <div className="flex items-center gap-2">
               <h2 className="font-display font-semibold">Evidence network · every product</h2>
@@ -228,7 +251,7 @@ export default function Graph() {
           {gQ.error && <div className="p-6"><ErrorBox error={gQ.error} onRetry={() => gQ.refetch()} /></div>}
           {data && data.nodes.length === 0 && <div className="p-6"><Empty title="No products yet">Load the demo dataset on the Ingest page and run the pipeline.</Empty></div>}
           {data && data.nodes.length > 0 && (
-            <ReactFlow nodes={rfNodes} edges={rfEdges} fitView minZoom={0.2} proOptions={{ hideAttribution: true }}
+            <ReactFlow nodes={rfNodes} edges={rfEdges} edgeTypes={edgeTypes} fitView fitViewOptions={{ padding: 0.04 }} minZoom={0.2} proOptions={{ hideAttribution: true }}
               onNodeClick={(_, n) => {
                 const g = nodeById.get(n.id) ?? null;
                 setSel(g);
@@ -241,11 +264,12 @@ export default function Graph() {
                   openConflict(d.field_path, pid);
                 }
               }}>
-              <Background color="#1C2530" gap={24} />
+              <Background color={C.rule} gap={20} />
               <Controls showInteractive={false} />
             </ReactFlow>
           )}
-          <div className="pointer-events-none absolute bottom-3 left-3 right-3 z-10 flex flex-wrap gap-x-3 gap-y-1 rounded-lg border border-line bg-obsidian/90 px-3 py-2 sm:right-auto">
+          <TitleBlock no="DN-03" />
+          <div className="pointer-events-none absolute left-12 top-3 z-10 flex flex-wrap gap-x-3 gap-y-1 rounded-[3px] border border-line bg-graphite px-3 py-1.5">
             <span className="mono flex items-center gap-1.5 text-[10px] text-ink-dim"><span className="h-2 w-2 rounded-full bg-ink-dim" />node (type shown on card)</span>
             <span className="mono flex items-center gap-1.5 text-[10px] text-ink-dim"><span className="inline-block h-0.5 w-4 bg-evidence" />evidence</span>
             <span className="mono flex items-center gap-1.5 text-[10px] text-ink-dim"><span className="inline-block w-4 border-t-2 border-dashed border-danger" />contradicts</span>

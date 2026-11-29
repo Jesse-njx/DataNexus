@@ -36,10 +36,10 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 const STATUS_STYLE: Record<string, { cls: string; label: string }> = {
-  missing: { cls: "border-amber/50 bg-amber/10 text-amber", label: "Missing" },
+  missing: { cls: "hatch-missing border-amber/60 bg-graphite text-amber", label: "Missing" },
   conflict: { cls: "border-danger/60 bg-danger/10 text-danger", label: "Conflict" },
   reviewed: { cls: "border-mint/50 bg-mint/10 text-mint", label: "Reviewed" },
-  corroborated: { cls: "border-evidence/50 bg-evidence/10 text-blue-300", label: "Corroborated" },
+  corroborated: { cls: "border-evidence/50 bg-evidence/10 text-evidence", label: "Corroborated" },
   single_source: { cls: "border-line bg-steel text-ink-dim", label: "Single source" },
   ready: { cls: "border-mint/50 bg-mint/10 text-mint", label: "Ready" },
   needs_review: { cls: "border-amber/50 bg-amber/10 text-amber", label: "Needs review" },
@@ -107,8 +107,8 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={onClose}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className="panel scale-in w-full max-w-lg !bg-graphite" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-[var(--dn-scrim)] p-4" onMouseDown={onClose}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className="panel scale-in w-full max-w-lg !bg-graphite shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="panel-head">
           <h2 className="font-display text-base font-semibold">{title}</h2>
           <button className="rounded p-1 text-ink-dim hover:text-ink" onClick={onClose} aria-label="Close dialog">
@@ -122,6 +122,13 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
 }
 
 /** Required rules passed, as a single neutral bar that grows on mount and animates when a review changes it. */
+/** The mono title block of a drawing frame. Absolute (bottom-right of a `panel`) by default; `inline` makes it a footer row. */
+export function TitleBlock({ no, sheet = "1/1", inline = false }: { no: string; sheet?: string; inline?: boolean }) {
+  const text = <>DWG. NO. {no} · SHEET {sheet}</>;
+  if (inline) return <div className="flex justify-end border-t border-line" aria-hidden><span className="title-block !static !border-t-0">{text}</span></div>;
+  return <span className="title-block" aria-hidden>{text}</span>;
+}
+
 export function ReadinessBar({ passed, total, delay = 0 }: { passed: number; total: number; delay?: number }) {
   return <Bar value={passed} max={total} delay={delay} label="Required rules passed" />;
 }

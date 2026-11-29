@@ -1,20 +1,32 @@
 /** @type {import('tailwindcss').Config} */
+// Every colour is a CSS variable (RGB triplet) defined per theme in src/styles/index.css.
+// The token names predate the blueline theme: obsidian = page, graphite = panel, steel = inner wash, ink = text.
+const v = (name) => `rgb(var(--dn-${name}) / <alpha-value>)`;
 export default {
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
-        obsidian: "#0B0E14",
-        graphite: "#141B24",
-        steel: "#1C2530",
-        line: "#263241",
-        violet: { DEFAULT: "#8B5CF6", soft: "#A78BFA" },
-        cyan: { DEFAULT: "#22D3EE" },
-        mint: { DEFAULT: "#34D399" },
-        amber: { DEFAULT: "#F59E0B" },
-        danger: "#F05252",
-        evidence: "#3B82F6",
-        ink: { DEFAULT: "#E6EDF5", dim: "#9AA8B8", faint: "#64748B" },
+        obsidian: v("obsidian"),
+        graphite: v("graphite"),
+        steel: v("steel"),
+        line: v("line"),
+        violet: { DEFAULT: v("violet"), soft: v("violet-soft") },
+        cyan: { DEFAULT: v("cyan") },
+        mint: { DEFAULT: v("mint") },
+        amber: { DEFAULT: v("amber") },
+        danger: v("danger"),
+        evidence: v("evidence"),
+        ink: { DEFAULT: v("ink"), dim: v("ink-dim"), faint: v("ink-faint") },
+      },
+      // Text needs 4.5:1 on paper, so status colours get a darker text variant than their fill/stroke.
+      textColor: {
+        amber: { DEFAULT: v("amber-text") },
+        danger: v("danger-text"),
+      },
+      boxShadow: {
+        // Drawings are flat: only popovers and modals are lifted.
+        "2xl": "var(--dn-shadow-pop)",
       },
       fontFamily: {
         display: ["'Space Grotesk'", "Inter", "system-ui", "sans-serif"],

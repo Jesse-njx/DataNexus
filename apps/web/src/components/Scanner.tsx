@@ -5,6 +5,7 @@
  * low-confidence lines that were dropped (never used as evidence).
  */
 import { useEffect, useRef, useState } from "react";
+import { C, alpha } from "../lib/theme";
 import { Link } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { Camera, ImageUp, RefreshCw, ScanLine, Video, X } from "lucide-react";
@@ -189,7 +190,11 @@ export function Scanner({ manufacturerId, canScan }: { manufacturerId?: string; 
 
       {(phase === "ready" || phase === "uploading" || phase === "running" || (phase === "error" && preview)) && preview && (
         <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_220px]">
-          <img src={preview} alt="Captured page, before OCR" className="max-h-[360px] w-full rounded-lg border border-line bg-white object-contain" />
+          <div className="relative overflow-hidden rounded-[3px] border border-line bg-white">
+            <img src={preview} alt="Captured page, before OCR" className="max-h-[360px] w-full object-contain" />
+            {/* while OCR runs, a blue light band sweeps the sheet */}
+            {(phase === "uploading" || phase === "running") && <div className="scan-band" aria-hidden data-testid="scan-band" />}
+          </div>
           <div className="space-y-2 text-sm">
             <div className="mono text-ink-faint">{file?.name} · {file ? Math.round(file.size / 1024) : 0} KB</div>
             {phase === "ready" && <button className="btn-primary w-full" onClick={scan} disabled={!manufacturerId} data-testid="scan-run"><ImageUp className="h-4 w-4" /> Read with local OCR</button>}
@@ -205,7 +210,7 @@ export function Scanner({ manufacturerId, canScan }: { manufacturerId?: string; 
         <div className="mt-4 space-y-4" data-testid="scan-result">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <StatusPill status="pass" label={`${res.kept.length} lines kept`} />
-            <StatusPill status={res.dropped.length ? "fail" : "not_applicable"} label={`${res.dropped.length} dropped (low confidence)`} />
+            <StatusPill status={res.dropped.length ? "needs_review" : "not_applicable"} label={`${res.dropped.length} dropped (low confidence)`} />
             <StatusPill status="corroborated" label={`${res.extracted.length} field${res.extracted.length === 1 ? "" : "s"} extracted`} />
           </div>
           <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -216,14 +221,14 @@ export function Scanner({ manufacturerId, canScan }: { manufacturerId?: string; 
               {size && (
                 <svg viewBox={`0 0 ${size.w} ${size.h}`} className="absolute inset-0 h-full w-full" aria-hidden>
                   {res.dropped.map((d, i) => (
-                    <rect key={`d${i}`} x={d.bbox[0]} y={d.bbox[1]} width={d.bbox[2] - d.bbox[0]} height={d.bbox[3] - d.bbox[1]} fill="rgba(240,82,82,0.08)" stroke="#F05252" strokeWidth={Math.max(1.5, size.w / 500)} strokeDasharray="6 4" />
+                    <rect key={`d${i}`} x={d.bbox[0]} y={d.bbox[1]} width={d.bbox[2] - d.bbox[0]} height={d.bbox[3] - d.bbox[1]} fill={alpha("amber", 0.1)} stroke={C.missing} strokeWidth={Math.max(1.5, size.w / 500)} strokeDasharray="6 4" />
                   ))}
                   {res.kept.filter((l) => l.bbox).map((l) => {
                     const used = (fieldsByChunk.get(l.chunk_id) ?? []).length > 0;
                     const b = l.bbox!;
                     return (
                       <rect key={l.chunk_id} x={b[0]} y={b[1]} width={b[2] - b[0]} height={b[3] - b[1]}
-                        fill={used ? "rgba(52,211,153,0.18)" : "rgba(34,211,238,0.10)"} stroke={used ? "#10B981" : "#0891B2"}
+                        fill={used ? alpha("mint", 0.16) : alpha("evidence", 0.08)} stroke={used ? C.ready : C.evidence}
                         strokeWidth={Math.max(hover === l.chunk_id ? 3 : 1.5, size.w / (hover === l.chunk_id ? 250 : 500))} />
                     );
                   })}
@@ -272,7 +277,7 @@ export function Scanner({ manufacturerId, canScan }: { manufacturerId?: string; 
                   <ul className="max-h-32 space-y-0.5 overflow-y-auto text-[12px]">
                     {res.dropped.map((d, i) => (
                       <li key={i} className="flex gap-2 text-ink-faint">
-                        <span className="mono w-10 shrink-0 text-right text-danger">{Math.round(d.confidence * 100)}%</span>
+                        <span className="mono w-10 shrink-0 text-right text-amber">{Math.round(d.confidence * 100)}%</span>
                         <span className="line-through">{d.text || "(empty)"}</span>
                         <span className="mono text-[10.5px]">{d.reason}</span>
                       </li>

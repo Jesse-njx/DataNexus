@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useState } from "react";
+import { C, alpha } from "../lib/theme";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Background, BaseEdge, Handle, Position, ReactFlow, getSmoothStepPath, type EdgeProps, type NodeProps } from "@xyflow/react";
@@ -9,7 +10,7 @@ import { reduceEvents, type StageView } from "../lib/pipelineState";
 import { STAGES, type JobEvent, type Stage } from "../lib/types";
 import { useJobEvents } from "../lib/useJobEvents";
 import { useSession } from "../lib/session";
-import { DataModeBadge, ErrorBox, Stat, StatusPill } from "../components/ui";
+import { DataModeBadge, ErrorBox, Stat, StatusPill, TitleBlock } from "../components/ui";
 import { CountUp, InfoPopover } from "../components/motion";
 import { WorkSummary, type WorkSummaryData } from "../components/WorkSummary";
 import { coachEmit } from "../lib/coach";
@@ -26,14 +27,14 @@ const LABEL: Record<Stage, string> = {
 };
 
 const STATUS_COLOR: Record<string, string> = {
-  pending: "#263241",
-  running: "#E6EDF5",
-  succeeded: "#34D399",
-  partial: "#F59E0B",
-  error: "#F05252",
-  skipped: "#64748B",
-  waiting: "#94A3B8",
-  idle: "#475569",
+  pending: C.rule,
+  running: C.ink,
+  succeeded: C.ready,
+  partial: C.missing,
+  error: C.conflict,
+  skipped: C.inkFaint,
+  waiting: C.inkDim,
+  idle: C.inkFaint,
 };
 const DONE = new Set(["succeeded", "partial", "skipped", "waiting", "idle", "error"]);
 
@@ -81,11 +82,11 @@ type StageNodeData = { view: StageView; selected: boolean; onSelect: (s: Stage) 
 
 const StageNode = memo(function StageNode({ data }: NodeProps) {
   const { view, selected, onSelect } = data as unknown as StageNodeData;
-  const color = STATUS_COLOR[view.status] ?? "#263241";
+  const color = STATUS_COLOR[view.status] ?? C.rule;
   return (
     <button onClick={() => onSelect(view.stage)} aria-label={`${LABEL[view.stage]}: ${view.status}`}
-      className={`relative w-[176px] rounded-xl border bg-graphite px-3 py-2.5 text-left shadow-lg transition-colors ${selected ? "border-ink-dim" : "border-line hover:border-ink-faint"}`}>
-      {view.status === "running" && <span className="stage-pulse pointer-events-none absolute -inset-px rounded-xl" style={{ boxShadow: `0 0 0 1px ${color}, 0 0 24px ${color}55` }} aria-hidden />}
+      className={`relative w-[176px] rounded-[3px] border bg-graphite px-3 py-2.5 text-left transition-colors ${selected ? "border-ink-dim" : "border-line hover:border-ink-faint"}`}>
+      {view.status === "running" && <span className="stage-pulse pointer-events-none absolute -inset-px rounded-[3px]" style={{ boxShadow: `0 0 0 1.5px ${color}` }} aria-hidden />}
       <Handle type="target" position={Position.Left} className="!h-2 !w-2 !border-0 !bg-line" />
       <div className="flex items-center justify-between">
         <span className="mono text-[10px] uppercase tracking-widest text-ink-faint">{String(STAGES.indexOf(view.stage) + 1).padStart(2, "0")}</span>
@@ -110,11 +111,11 @@ function FlowEdge({ id, sourceX, sourceY, targetX, targetY, sourcePosition, targ
   const done = (data as any)?.done;
   return (
     <>
-      <BaseEdge id={id} path={path} style={{ stroke: done ? "#34D39988" : active ? "#E6EDF5" : "#263241", strokeWidth: 2 }} />
+      <BaseEdge id={id} path={path} style={{ stroke: done ? alpha("mint", 0.6) : active ? C.ink : C.rule, strokeWidth: 2 }} />
       {active && (
         <>
-          <circle r="4" fill="#E6EDF5"><animateMotion dur="1.1s" repeatCount="indefinite" path={path} /></circle>
-          <circle r="3" fill="#94A3B8"><animateMotion dur="1.1s" begin="0.55s" repeatCount="indefinite" path={path} /></circle>
+          <circle r="4" fill={C.ink}><animateMotion dur="1.1s" repeatCount="indefinite" path={path} /></circle>
+          <circle r="3" fill={C.inkDim}><animateMotion dur="1.1s" begin="0.55s" repeatCount="indefinite" path={path} /></circle>
         </>
       )}
     </>
@@ -302,9 +303,10 @@ export default function Pipeline() {
 
         <div className="min-w-0 space-y-4">
           <section className="panel h-[260px] overflow-hidden" aria-label="Pipeline graph">
+            <TitleBlock no="DN-02" />
             <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView fitViewOptions={{ padding: 0.08, maxZoom: 1.1 }} nodesConnectable={false} elementsSelectable={false}
               panOnDrag zoomOnScroll={false} proOptions={{ hideAttribution: true }} minZoom={0.3}>
-              <Background color="#1C2530" gap={24} />
+              <Background color={C.rule} gap={20} />
             </ReactFlow>
           </section>
 

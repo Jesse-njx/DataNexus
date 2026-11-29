@@ -3,7 +3,8 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowRight, FileText, GitMerge, PlayCircle, ShieldCheck, Table2 } from "lucide-react";
 import { ExplodedValve, type ValvePhase } from "../components/ExplodedValve";
 import { BrandMark } from "../components/Shell";
-import { ErrorBox } from "../components/ui";
+import { ErrorBox, TitleBlock } from "../components/ui";
+import { PencilUnderline } from "../components/pencil";
 import { ROLE_INFO, useSession } from "../lib/session";
 import { useCoach } from "../lib/coach";
 import type { Role } from "../lib/types";
@@ -69,7 +70,7 @@ export default function Launch() {
           <h1 className="h-display mt-6 text-[44px] leading-[1.02] sm:text-6xl xl:text-7xl">
             From data chaos
             <br />
-            to <span className="bg-gradient-to-r from-cyan to-violet bg-clip-text text-transparent">trade intelligence.</span>
+            to <PencilUnderline>trade intelligence.</PencilUnderline>
           </h1>
           <p className="mt-5 max-w-xl text-base text-ink-dim sm:text-lg">
             DataNexus turns a small manufacturer&apos;s website, PDF spec sheets and spreadsheets into structured product records where every value
@@ -112,7 +113,7 @@ export default function Launch() {
                 <div className="grid max-w-xl grid-cols-2 gap-2">
                   {(Object.keys(ROLE_INFO) as Role[]).map((r) => (
                     <button key={r} onClick={() => signIn(r)} disabled={!!busy}
-                      className={`group rounded-xl border px-3 py-2.5 text-left transition-colors ${r === "analyst" ? "border-ink-faint bg-ink/10 hover:bg-ink/10" : "border-line bg-graphite/80 hover:border-ink-faint"}`}
+                      className={`group rounded-xl border px-3 py-2.5 text-left transition-colors ${r === "analyst" ? "border-violet bg-violet/10 hover:bg-violet/10" : "border-line bg-graphite/80 hover:border-ink-faint"}`}
                       data-testid={`login-${r}`}>
                       <div className="flex items-center justify-between">
                         <span className="font-display font-semibold">{ROLE_INFO[r].label}</span>
@@ -133,11 +134,16 @@ export default function Launch() {
         </section>
 
         <section className="relative" aria-label="Illustrative hero">
-          <div className="relative aspect-[760/460] w-full">
+          <div className="panel relative aspect-[760/460] w-full overflow-hidden">
             <ExplodedValve phase={phase} />
+            {/* approval stamp, blue mono like the rest of the linework */}
+            <div className="mono pointer-events-none absolute left-3 top-3 -rotate-2 border-2 border-violet/70 px-2 py-1 text-[10px] uppercase leading-tight tracking-[0.14em] text-violet" aria-hidden>
+              Issued for review<br />not for export
+            </div>
+            <TitleBlock no="DN-000" />
           </div>
           <div className="mt-1 flex items-center justify-between gap-3">
-            <span className="mono text-ink-faint">Illustrative exploded view · original vector render · not engineering CAD</span>
+            <span className="mono mt-1 text-ink-faint">Illustrative exploded view · original vector render · not engineering CAD</span>
             {phase === "assembled" && (
               <button className="text-xs text-ink-faint underline-offset-2 hover:underline" onClick={() => setPhase("exploded")}>Skip intro</button>
             )}
@@ -147,8 +153,8 @@ export default function Launch() {
               ["/renders/P-100_pump_illustrative.png", "P-100 centrifugal pump"],
               ["/renders/V-200_ball_valve_illustrative.png", "V-200 ball valve"],
             ].map(([src, alt]) => (
-              <figure key={src} className="overflow-hidden rounded-xl border border-line bg-graphite">
-                <img src={src} alt={`${alt}, illustrative render`} className="aspect-[3/2] w-full object-cover" loading="lazy" />
+              <figure key={src} className="overflow-hidden rounded-[3px] border border-line bg-graphite">
+                <img src={src} alt={`${alt}, illustrative render`} className="render-print aspect-[3/2] w-full object-cover" loading="lazy" />
                 <figcaption className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
                   <span className="text-ink-dim">{alt}</span>
                   <span className="mono text-amber">illustrative</span>

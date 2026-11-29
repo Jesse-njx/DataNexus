@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { C, alpha } from "../lib/theme";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
 import type { Anchor } from "../lib/types";
@@ -77,7 +78,7 @@ function PdfView({ url, page, bbox, pageCount }: { url: string; page: number; bb
         <canvas ref={canvasRef} aria-label={`PDF page ${current}`} />
         {bbox && size && current === page && (
           <div className="pointer-events-none absolute rounded-sm" data-testid="pdf-highlight"
-            style={{ left: bbox[0] * scale - 3, top: bbox[1] * scale - 3, width: (bbox[2] - bbox[0]) * scale + 6, height: (bbox[3] - bbox[1]) * scale + 6, background: "rgba(59,130,246,0.22)", boxShadow: "0 0 0 2px #3B82F6" }} />
+            style={{ left: bbox[0] * scale - 3, top: bbox[1] * scale - 3, width: (bbox[2] - bbox[0]) * scale + 6, height: (bbox[3] - bbox[1]) * scale + 6, background: alpha("evidence", 0.2), boxShadow: `0 0 0 2px ${C.evidence}` }} />
         )}
       </div>
     </div>
@@ -96,7 +97,7 @@ function ImageView({ url, filename, chunks, focusChunk, ocr }: { url: string; fi
         {nat && lines.map((c) => c.bbox && (
           <div key={c.id} className="pointer-events-none absolute rounded-sm" data-testid={c.id === focusChunk ? "image-ocr-highlight" : undefined}
             style={{ left: c.bbox[0] * s - 2, top: c.bbox[1] * s - 2, width: (c.bbox[2] - c.bbox[0]) * s + 4, height: (c.bbox[3] - c.bbox[1]) * s + 4,
-              boxShadow: c.id === focusChunk ? "0 0 0 2px #3B82F6" : "0 0 0 1px rgba(34,211,238,0.6)", background: c.id === focusChunk ? "rgba(59,130,246,0.22)" : undefined }} />
+              boxShadow: c.id === focusChunk ? `0 0 0 2px ${C.evidence}` : `0 0 0 1px ${alpha("linework", 0.5)}`, background: c.id === focusChunk ? alpha("evidence", 0.2) : undefined }} />
         ))}
       </div>
       {lines.length > 0 ? (

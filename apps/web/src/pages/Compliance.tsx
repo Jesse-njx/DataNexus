@@ -6,7 +6,7 @@ import { api, ApiError, fmtBytes, fmtTime, idemKey } from "../lib/api";
 import { useSession } from "../lib/session";
 import { coachEmit } from "../lib/coach";
 import type { DocumentRow, ProductDetail, ProductSummary } from "../lib/types";
-import { Empty, ErrorBox, ReadinessBar, Spinner, Stat, StatusPill } from "../components/ui";
+import { Empty, ErrorBox, ReadinessBar, Spinner, Stat, StatusPill, TitleBlock } from "../components/ui";
 import { CountUp, HowComputed, InfoPopover, ReadinessRing, ringSegments } from "../components/motion";
 
 /** A status cell that cross-fades when its value changes and flashes a ring once, so a review's effect is visible. */
@@ -115,7 +115,7 @@ export default function Compliance() {
   const populated = ds.flatMap((d) => d.fields.filter((f) => f.value != null || f.status === "conflict"));
   const withEvidence = populated.filter((f) => f.candidates.some((c) => c.evidence.length) || f.status === "reviewed");
   const unresolvedFilter = params.get("filter") === "unresolved";
-  const segments = ringSegments(products.map((p) => ({ id: p.id, status: p.status, passed: p.readiness.passed_required, hasConflict: p.field_counts.conflict > 0 })));
+  const segments = ringSegments(products.map((p) => ({ id: p.id, status: p.status, passed: p.readiness.passed_required, applicable: p.readiness.applicable_required, hasConflict: p.field_counts.conflict > 0 })));
 
   return (
     <div className="mx-auto max-w-[1680px] px-4 py-6">
@@ -126,7 +126,7 @@ export default function Compliance() {
           <p className="mt-1 text-sm text-ink-dim">Rule-based demo ruleset · sources linked per field</p>
           <HowComputed>
             <p>Readiness = required rules passed ÷ applicable required rules of the illustrative <span className="mono">demo-ca-export@1.0.0</span> ruleset, summed over the products shown.</p>
-            <p>The ring colours each product&apos;s passed rules by its state: <span className="text-mint">ready</span> (marked by a reviewer), in review, or <span className="text-danger">blocked</span> by an open conflict. The unfilled part is rules not yet passed.</p>
+            <p>The dial counts rules only, so its arcs always add up to the centre figure: passed rules are <span className="text-mint">green</span> once a reviewer marks the product ready and blue while it is in review; rules not yet passed are amber hatch, or <span className="text-danger">red</span> where the product still has an open conflict.</p>
             <p>It measures data completeness for review. It is not legal compliance, and nothing here is submitted to customs.</p>
           </HowComputed>
         </div>
@@ -135,6 +135,7 @@ export default function Compliance() {
       <div className="mt-5 grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] [&>*]:min-w-0">
         <section className="panel rise-in p-5" aria-label="Overall readiness">
           <ReadinessRing passed={totPass} applicable={totApp} segments={segments} testId="compliance-ring" />
+          <TitleBlock no="DN-04" />
         </section>
         <section className="grid grid-cols-2 gap-4">
           <div className="panel rise-in p-4" style={{ "--i": 1 } as CSSProperties}><Stat label="Required rules passed" value={<span data-testid="total-readiness">{totPass}<span className="text-ink-faint">/{totApp}</span></span>} sub="summed over all products" /></div>
@@ -200,7 +201,7 @@ export default function Compliance() {
                       {d && (
                         <ul className="mt-2 space-y-0.5 text-[12px]">
                           {d.validation.filter((v) => v.status === "fail").map((v) => (
-                            <li key={v.rule_id} className="flex gap-2"><span className={`mono w-28 shrink-0 ${v.requirement === "required" ? "text-danger" : "text-amber"}`}>{v.rule_id}</span><span className="text-ink-faint">{v.details?.message}</span></li>
+                            <li key={v.rule_id} className="flex gap-2"><span className={`mono w-28 shrink-0 ${v.rule_id === "NO-CONFLICT" ? "text-danger" : v.requirement === "required" ? "text-amber" : "text-ink-faint"}`}>{v.rule_id}</span><span className="text-ink-faint">{v.details?.message}</span></li>
                           ))}
                         </ul>
                       )}
@@ -255,7 +256,7 @@ export default function Compliance() {
               <div className="flex flex-wrap gap-2">
                 {products.map((p) => (
                   <label key={p.id} className="flex items-center gap-1.5 rounded border border-line px-2 py-1 text-sm">
-                    <input type="checkbox" className="accent-slate-200" checked={sel.has(p.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(p.id); else n.delete(p.id); setSelected(n); setPreview(null); }} />
+                    <input type="checkbox" className="accent-violet" checked={sel.has(p.id)} onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(p.id); else n.delete(p.id); setSelected(n); setPreview(null); }} />
                     <span className="mono">{p.sku}</span>
                   </label>
                 ))}
@@ -266,7 +267,7 @@ export default function Compliance() {
               <div className="grid gap-2">
                 {FORMATS.map((f) => (
                   <label key={f.id} className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${format === f.id ? "border-ink-dim bg-ink/5" : "border-line"}`}>
-                    <input type="radio" name="fmt" className="mt-1 accent-slate-200" checked={format === f.id} onChange={() => { setFormat(f.id); setPreview(null); }} />
+                    <input type="radio" name="fmt" className="mt-1 accent-violet" checked={format === f.id} onChange={() => { setFormat(f.id); setPreview(null); }} />
                     <f.icon className="mt-0.5 h-4 w-4 text-ink" aria-hidden />
                     <span><span className="block">{f.label}</span><span className="block text-xs text-ink-faint">{f.hint}</span></span>
                   </label>

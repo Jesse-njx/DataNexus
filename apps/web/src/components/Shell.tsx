@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { C } from "../lib/theme";
 import { Link, NavLink, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Command, LogOut, RotateCcw, UserRound } from "lucide-react";
@@ -14,9 +15,9 @@ import { useQueryClient } from "@tanstack/react-query";
 export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden>
-      <rect width="32" height="32" rx="7" fill="#141B24" stroke="#263241" />
-      <path d="M8 22V10l8 6 8-6v12" fill="none" stroke="#E6EDF5" strokeWidth="2.4" strokeLinejoin="round" />
-      <circle cx="16" cy="16" r="2.6" fill="#94A3B8" />
+      <rect width="32" height="32" rx="7" fill={C.panel} stroke={C.rule} />
+      <path d="M8 22V10l8 6 8-6v12" fill="none" stroke={C.ink} strokeWidth="2.4" strokeLinejoin="round" />
+      <circle cx="16" cy="16" r="2.6" fill={C.inkDim} />
     </svg>
   );
 }
