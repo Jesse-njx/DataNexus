@@ -1,26 +1,37 @@
 /**
  * A real 3D view of the product graph without WebGL or a new dependency: nodes get x/y/z positions from a
  * deterministic 3D force layout (repulsion + edge springs), are rotated and perspective-projected to SVG, and
- * are drawn back-to-front. Drag to rotate; it turns slowly on its own unless the user prefers reduced motion.
+ * are drawn back-to-front. The view is zoomed to fit its panel, labels are placed so they do not collide, and it
+ * turns slowly on its own (pausing while you hover or drag) unless the user prefers reduced motion.
+ *
+ * Colour carries status only: red = conflict, amber = missing, green = reviewed, blue = evidence link. Node types are
+ * told apart by size and the glyph inside, not by hue.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useReducedMotion } from "../lib/motion";
 
 export interface G3Node { id: string; type: string; label: string; sublabel?: string | null; status?: string; ref?: string; field_path?: string; product_id?: string }
 export interface G3Edge { id: string; source: string; target: string; type: string; field_path?: string; product_id?: string }
 
+/** Status colours (the only saturated colours in the graph) plus the neutral greys used for node types. */
 export const G3_COLORS: Record<string, string> = {
-  product: "#22D3EE",
+  product: "#E6EDF5",
+  supplier: "#94A3B8",
   source: "#94A3B8",
-  supplier: "#8B5CF6",
-  material: "#A78BFA",
-  dimensions: "#34D399",
-  origin: "#F59E0B",
   field: "#64748B",
+  material: "#64748B",
+  dimensions: "#64748B",
+  origin: "#64748B",
   issue: "#F05252",
+  conflict: "#F05252",
+  missing: "#F59E0B",
+  reviewed: "#34D399",
   evidence: "#3B82F6",
 };
-const RADIUS: Record<string, number> = { product: 11, supplier: 9, source: 8, issue: 7, evidence: 4 };
+const RADIUS: Record<string, number> = { product: 18, supplier: 13, source: 13, issue: 12, evidence: 5 };
 const FIELD = new Set(["field", "material", "dimensions", "origin"]);
+/** entrance order by type: products first, then the manufacturer, fields, documents and finally issues */
+const ENTER_DELAY: Record<string, number> = { product: 0, supplier: 70, source: 260, issue: 360 };
 
 type V3 = [number, number, number];
 
@@ -103,16 +114,108 @@ function rotate([x, y, z]: V3, yaw: number, pitch: number): V3 {
   return [x1, y1, z2];
 }
 
+/** Lucide-style glyphs (24-unit box) drawn inside the larger nodes. */
+const GLYPH: Record<string, string> = {
+  product: "M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z M3.3 7 12 12l8.7-5 M12 22V12",
+  source: "M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z M14 2v4a2 2 0 0 0 2 2h4 M16 13H8 M16 17H8",
+  supplier: "M2 20a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8l-7 5V8l-7 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z",
+  issue: "M12 8v5 M12 16.5v.5",
+};
+
+function statusColor(n: G3Node): string | null {
+  if (n.type === "issue") return n.status === "missing" ? G3_COLORS.missing : G3_COLORS.conflict;
+  if (n.status === "conflict") return G3_COLORS.conflict;
+  if (n.status === "missing") return G3_COLORS.missing;
+  if (n.status === "reviewed") return G3_COLORS.reviewed;
+  return null;
+}
+
+function middleEllipsis(s: string, max: number): string {
+  if (s.length <= max) return s;
+  const keep = max - 1;
+  return s.slice(0, Math.ceil(keep / 2)) + "…" + s.slice(s.length - Math.floor(keep / 2));
+}
+
+const F = 1000, D = 900; // gentle perspective: depth still reads, but near nodes do not balloon and limit the fit
+type Box = { x0: number; y0: number; x1: number; y1: number };
+const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+/** Largest scale at which the graph fits the panel from every yaw angle, so it fills the view without clipping. */
+function fitScale(points: V3[], W: number, H: number, pitch: number, padX: number, padTop: number, padBottom: number, yaws?: number[]): number {
+  if (!points.length) return 1;
+  const angles = yaws ?? Array.from({ length: 16 }, (_, i) => (i / 16) * Math.PI * 2);
+  const fits = (k: number) => {
+    for (const yaw of angles) {
+      for (const p of points) {
+        const r = rotate([p[0] * k, p[1] * k, p[2] * k], yaw, pitch);
+        const sc = F / (D + r[2]);
+        const x = r[0] * sc, y = r[1] * sc;
+        if (Math.abs(x) > W / 2 - padX || y < -(H / 2 - padTop) || y > H / 2 - padBottom) return false;
+      }
+    }
+    return true;
+  };
+  let lo = 0.2, hi = 3;
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    if (fits(mid)) lo = mid;
+    else hi = mid;
+  }
+  return lo;
+}
+
 export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }: {
   nodes: G3Node[]; edges: G3Edge[]; onOpen: (n: G3Node) => void; height?: number; compact?: boolean;
 }) {
-  const pos = useMemo(() => layout3d(nodes, edges), [nodes, edges]);
-  const [angle, setAngle] = useState({ yaw: 0.6, pitch: -0.35 });
+  // Display-only radial spread: the force layout packs most nodes into a dense core with a few outliers, which reads
+  // as a dot cluster at demo distance. r' = rmax·(r/rmax)^0.55 keeps the order of distances but opens the core up.
+  const pos = useMemo(() => {
+    const raw = layout3d(nodes, edges);
+    const rmax = Math.max(1, ...[...raw.values()].map((p) => Math.hypot(...p)));
+    const out = new Map<string, V3>();
+    raw.forEach((p, id) => {
+      const r = Math.hypot(...p);
+      const k = r > 0 ? (rmax * Math.pow(r / rmax, 0.55)) / r : 0;
+      out.set(id, [p[0] * k, p[1] * k * 0.6, p[2] * k]); // y squashed: panels are wide, and yaw keeps y unchanged
+    });
+    return out;
+  }, [nodes, edges]);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [W, setW] = useState(800);
+  const H = height;
+  const [angle, setAngle] = useState({ yaw: 0.6, pitch: -0.32 });
   const [hover, setHover] = useState<string | null>(null);
   const drag = useRef<{ x: number; y: number; yaw: number; pitch: number; moved: boolean } | null>(null);
-  const [paused, setPaused] = useState(false);
-  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [dragging, setDragging] = useState(false);
+  const resumeAt = useRef(0);
+  const reduce = useReducedMotion();
+  const lastSlot = useRef(new Map<string, number>());
 
+  // the viewBox follows the panel's real size, so there is no letterboxing and no empty void around the graph
+  useLayoutEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const on = () => setW(Math.max(280, Math.round(el.clientWidth)));
+    on();
+    const ro = new ResizeObserver(on);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const padX = compact ? 64 : 84;
+  const points = useMemo(() => [...pos.values()], [pos]);
+  // safe fit: fits from every yaw angle. The camera then zooms smoothly towards the fit for the current angle, so the
+  // graph fills the panel as it turns (a slow "breathing" camera) without ever clipping a node.
+  const safeFit = useMemo(() => fitScale(points, W, H, -0.32, padX, 34, 22), [points, W, H, padX]);
+  const target = Math.min(safeFit * 1.6, fitScale(points, W, H, angle.pitch, padX, 34, 22, [angle.yaw]));
+  const fitRef = useRef<number | null>(null);
+  const fit = fitRef.current == null || reduce || dragging ? target : Math.min(target, fitRef.current + (target - fitRef.current) * 0.05);
+  useEffect(() => {
+    fitRef.current = fit;
+  });
+
+  // slow idle rotation; pauses while hovering a node or dragging, and resumes 1.5 s after the interaction ends
+  const paused = !!hover || dragging;
   useEffect(() => {
     if (reduce || paused) return;
     let raf = 0;
@@ -120,16 +223,16 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
     const tick = (t: number) => {
       const dt = Math.min(64, t - last);
       last = t;
-      if (!drag.current) setAngle((a) => ({ ...a, yaw: a.yaw + dt * 0.00012 }));
+      if (!drag.current && t >= resumeAt.current) setAngle((a) => ({ ...a, yaw: a.yaw + dt * 0.00011 }));
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [reduce, paused]);
 
-  const W = 800, H = 520, F = 620, D = 520;
   const projected = nodes.map((n) => {
-    const r = rotate(pos.get(n.id) ?? [0, 0, 0], angle.yaw, angle.pitch);
+    const p = pos.get(n.id) ?? [0, 0, 0];
+    const r = rotate([p[0] * fit, p[1] * fit, p[2] * fit], angle.yaw, angle.pitch);
     const s = F / (D + r[2]);
     return { n, x: W / 2 + r[0] * s, y: H / 2 + r[1] * s, z: r[2], s };
   });
@@ -148,8 +251,57 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
   }, [edges]);
   const focus = hover ? neighbours.get(hover) ?? new Set<string>() : null;
   const skuOf = useMemo(() => new Map(nodes.filter((n) => n.type === "product").map((n) => [n.ref, n.label])), [nodes]);
-  const labelOf = (n: G3Node) => (n.type === "issue" && skuOf.get(n.ref) ? `${skuOf.get(n.ref)} · ${n.label}` : n.label);
+  const fullLabel = (n: G3Node) =>
+    n.type === "issue" && skuOf.get(n.ref) ? `${skuOf.get(n.ref)} · ${n.label}` : n.type === "product" && n.sublabel ? `${n.label} · ${n.sublabel}` : n.label;
   const clickable = (n: G3Node) => n.type !== "supplier" && !!n.ref;
+  const radius = (n: G3Node, s: number) => (RADIUS[n.type] ?? 7) * Math.max(0.8, Math.min(1.25, s));
+
+  // collision-aware labels: important nodes (products, conflicts/missing, the hovered node) always get a full label;
+  // documents get an abbreviated one only where it fits; everything else is labelled on hover.
+  const labels = (() => {
+    const placed: Box[] = [];
+    const out: { id: string; text: string; x: number; y: number; size: number; important: boolean; color: string }[] = [];
+    // node discs are obstacles too, so labels do not sit on top of other nodes
+    const discs: Box[] = projected.map((p) => {
+      const r = radius(p.n, p.s);
+      return { x0: p.x - r, y0: p.y - r, x1: p.x + r, y1: p.y + r };
+    });
+    const rank = (p: (typeof projected)[number]) => (p.n.id === hover ? 0 : p.n.type === "issue" ? 1 : p.n.type === "product" ? 2 : p.n.type === "source" ? 3 : 9);
+    const want = projected.filter((p) => rank(p) < 3 || (rank(p) === 3 && !compact)).sort((a, b) => rank(a) - rank(b) || a.z - b.z);
+    for (const p of want) {
+      const important = rank(p) < 3;
+      const size = p.n.type === "product" ? 13 : 11.5;
+      const text = important ? fullLabel(p.n) : middleEllipsis(p.n.label, 22);
+      const w = text.length * size * 0.6 + 8, h = size + 5;
+      const r = radius(p.n, p.s);
+      const slots = [
+        [0, -r - 6], [0, r + h + 2], [r + 6 + w / 2, h / 2 - 2], [-(r + 6 + w / 2), h / 2 - 2], [0, -r - 6 - h], [0, r + 2 * h + 4],
+      ];
+      const prev = lastSlot.current.get(p.n.id);
+      const tryOrder = prev != null ? [prev, ...slots.keys()].filter((v, i, a) => a.indexOf(v) === i) : [...slots.keys()];
+      let chosen = -1, box: Box | null = null;
+      for (const i of tryOrder) {
+        const [dx, dy] = slots[i];
+        const cx = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, p.x + dx));
+        const b = { x0: cx - w / 2, y0: p.y + dy - h + 3, x1: cx + w / 2, y1: p.y + dy + 3 };
+        const hitsLabel = placed.some((o) => overlaps(o, b));
+        const hitsNode = discs.some((o, j) => projected[j].n.id !== p.n.id && overlaps(o, b));
+        if (!hitsLabel && !hitsNode) { chosen = i; box = b; break; }
+        if (!hitsLabel && chosen < 0 && important) { chosen = i; box = b; } // fall back to a slot that only touches a node
+      }
+      if (chosen < 0 || !box) {
+        if (!important) continue;
+        const cx = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, p.x));
+        chosen = 0;
+        box = { x0: cx - w / 2, y0: p.y - r - 6 - h + 3, x1: cx + w / 2, y1: p.y - r - 3 };
+      }
+      lastSlot.current.set(p.n.id, chosen);
+      placed.push(box);
+      const sc = statusColor(p.n);
+      out.push({ id: p.n.id, text, x: (box.x0 + box.x1) / 2, y: box.y1 - 4, size, important, color: p.n.type === "issue" && sc ? sc : "#E6EDF5" });
+    }
+    return out;
+  })();
 
   const onDown = (e: React.PointerEvent) => {
     drag.current = { x: e.clientX, y: e.clientY, yaw: angle.yaw, pitch: angle.pitch, moved: false };
@@ -158,81 +310,120 @@ export function Graph3D({ nodes, edges, onOpen, height = 420, compact = false }:
     const d = drag.current;
     if (!d) return;
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
-    if (Math.abs(dx) + Math.abs(dy) > 4) {
+    if (!d.moved && Math.abs(dx) + Math.abs(dy) > 4) {
       d.moved = true;
+      setDragging(true);
       (e.currentTarget as Element).setPointerCapture?.(e.pointerId);
     }
-    setAngle({ yaw: d.yaw + dx * 0.008, pitch: Math.max(-1.3, Math.min(1.3, d.pitch + dy * 0.008)) });
+    if (d.moved) setAngle({ yaw: d.yaw + dx * 0.008, pitch: Math.max(-1.3, Math.min(1.3, d.pitch + dy * 0.008)) });
   };
   const onUp = () => {
+    if (drag.current?.moved) resumeAt.current = performance.now() + 1500;
+    setDragging(false);
     setTimeout(() => (drag.current = null), 0);
   };
+  const hovered = hover ? byId.get(hover) : undefined;
 
   return (
-    <div className="relative select-none" style={{ height }}>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-full w-full touch-none" role="group" aria-label="3D product graph: drag to rotate, select a node to open it"
-        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp} data-testid="graph-3d">
+    <div ref={wrap} className="relative select-none" style={{ height }} data-rotating={!reduce && !paused ? "true" : "false"}>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" height="100%" className="block touch-none" role="group" aria-label="3D product graph: drag to rotate, select a node to open it"
+        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerLeave={onUp} data-testid="graph-3d" style={{ cursor: dragging ? "grabbing" : "grab" }}>
         <defs>
           <radialGradient id="g3-floor" cx="50%" cy="55%" r="55%">
-            <stop offset="0%" stopColor="#22D3EE" stopOpacity="0.07" />
-            <stop offset="100%" stopColor="#22D3EE" stopOpacity="0" />
+            <stop offset="0%" stopColor="#94A3B8" stopOpacity="0.07" />
+            <stop offset="100%" stopColor="#94A3B8" stopOpacity="0" />
           </radialGradient>
         </defs>
-        <ellipse cx={W / 2} cy={H / 2 + 40} rx={W * 0.42} ry={H * 0.36} fill="url(#g3-floor)" />
-        {edges.map((e) => {
-          const a = byId.get(e.source), b = byId.get(e.target);
-          if (!a || !b) return null;
-          const lit = hover && (e.source === hover || e.target === hover);
-          const conflict = e.type === "contradicts";
-          const dd = (depth(a.z) + depth(b.z)) / 2;
-          return (
-            <line key={e.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
-              stroke={conflict ? "#F05252" : e.type === "extracted_from" ? "#3B82F6" : "#475569"}
-              strokeWidth={conflict ? 2.4 : lit ? 1.6 : 1}
-              strokeDasharray={conflict ? "6 4" : undefined}
-              opacity={hover ? (lit ? 0.95 : 0.08) : conflict ? 0.95 : 0.18 + dd * 0.4} />
-          );
-        })}
+        <ellipse cx={W / 2} cy={H / 2 + H * 0.06} rx={W * 0.46} ry={H * 0.42} fill="url(#g3-floor)" />
+        <g className="fade-in" style={{ "--d": "180ms" } as CSSProperties}>
+          {edges.map((e) => {
+            const a = byId.get(e.source), b = byId.get(e.target);
+            if (!a || !b) return null;
+            const lit = hover && (e.source === hover || e.target === hover);
+            const conflict = e.type === "contradicts";
+            const evidence = e.type === "extracted_from" || e.type === "supports";
+            const dd = (depth(a.z) + depth(b.z)) / 2;
+            return (
+              <line key={e.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y}
+                stroke={conflict ? G3_COLORS.conflict : evidence ? G3_COLORS.evidence : "#475569"}
+                strokeWidth={conflict ? 2.6 : lit ? 1.8 : evidence ? 1.2 : 1}
+                strokeDasharray={conflict ? "7 5" : undefined}
+                className={conflict && !hover ? "g3-conflict-edge" : undefined}
+                opacity={hover ? (lit ? 0.95 : 0.07) : conflict ? 0.95 : (evidence ? 0.22 : 0.16) + dd * 0.4} />
+            );
+          })}
+        </g>
         {order.map(({ n, x, y, z, s }) => {
-          const c = G3_COLORS[n.type] ?? "#64748B";
           const dd = depth(z);
-          const r = (RADIUS[n.type] ?? (FIELD.has(n.type) ? 5 : 5)) * s;
-          const conflict = n.status === "conflict";
-          const missing = n.status === "missing";
+          const r = radius(n, s);
+          const sc = statusColor(n);
+          const neutral = G3_COLORS[n.type] ?? "#64748B";
           const dim = focus && hover !== n.id && !focus.has(n.id);
-          const showLabel = hover === n.id || n.type === "product" || n.type === "issue" || (!compact && n.type === "source" && dd > 0.45);
           const can = clickable(n);
+          const big = n.type in GLYPH;
+          const delay = ENTER_DELAY[n.type] ?? 160;
           return (
-            <g key={n.id} transform={`translate(${x},${y})`} opacity={dim ? 0.15 : 0.35 + dd * 0.65}
+            <g key={n.id} transform={`translate(${x},${y})`} opacity={dim ? 0.14 : 0.4 + dd * 0.6}
               role={can ? "button" : undefined} tabIndex={can ? 0 : undefined}
-              aria-label={can ? `${n.type} ${labelOf(n)}${n.status ? `, ${n.status}` : ""}: open` : undefined}
+              aria-label={can ? `${n.type} ${fullLabel(n)}${n.status ? `, ${n.status}` : ""}: open` : undefined}
               style={{ cursor: can ? "pointer" : "default" }}
-              onPointerEnter={() => { setHover(n.id); setPaused(true); }}
-              onPointerLeave={() => { setHover(null); setPaused(false); }}
+              onPointerEnter={() => setHover(n.id)}
+              onPointerLeave={() => { setHover(null); resumeAt.current = performance.now() + 1500; }}
               onClick={() => { if (!drag.current?.moved && can) onOpen(n); }}
               onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && can) { e.preventDefault(); onOpen(n); } }}
               data-node-type={n.type} data-node-label={n.label}>
-              {(conflict || n.type === "issue") && <circle r={r + 5 * s} fill="none" stroke="#F05252" strokeWidth={1.2} className="pulse-soft" />}
-              <circle r={r} fill={n.type === "product" ? "#0F2A33" : "#141B24"} stroke={conflict || n.type === "issue" ? "#F05252" : missing ? "#F59E0B" : c} strokeWidth={n.type === "product" ? 2.4 : 1.6} />
-              <circle r={Math.max(1.5, r * 0.38)} fill={conflict ? "#F05252" : c} />
-              {showLabel && (
-                <text y={-r - 5} textAnchor="middle" fontSize={Math.max(9, Math.min(13, 10.5 * s))} fill={n.type === "issue" ? "#F87171" : "#E6EDF5"}
-                  fontFamily="IBM Plex Mono, monospace" style={{ paintOrder: "stroke", stroke: "#0B0E14", strokeWidth: 3 }}>
-                  {labelOf(n).length > 30 ? labelOf(n).slice(0, 29) + "…" : labelOf(n)}
-                </text>
-              )}
+              <g className="g3-node-in" style={{ "--d": `${delay}ms` } as CSSProperties}>
+                {sc && (n.type === "issue" || n.status === "conflict") && <circle r={r + 5} fill="none" stroke={sc} strokeWidth={1.4} className="pulse-soft" />}
+                <circle r={r} fill={n.type === "product" ? "#1C2530" : "#111720"} stroke={sc ?? neutral} strokeWidth={n.type === "product" ? 2.4 : big ? 1.6 : 1.4} />
+                {big ? (
+                  <g transform={`translate(${-r * 0.55},${-r * 0.55}) scale(${(r * 1.1) / 24})`}>
+                    <path d={GLYPH[n.type]} fill="none" stroke={sc ?? neutral} strokeWidth={n.type === "issue" ? 3 : 1.8} strokeLinecap="round" strokeLinejoin="round" />
+                  </g>
+                ) : (
+                  <circle r={Math.max(1.8, r * 0.38)} fill={sc ?? neutral} />
+                )}
+              </g>
             </g>
           );
         })}
+        <g className="fade-in" style={{ "--d": "380ms" } as CSSProperties} pointerEvents="none">
+          {labels.map((l) => (
+            <text key={l.id} x={l.x} y={l.y} textAnchor="middle" fontSize={l.size} fill={l.color} fontWeight={l.important ? 500 : 400}
+              fontFamily="IBM Plex Mono, monospace" opacity={hover && hover !== l.id && !focus?.has(l.id) ? 0.25 : l.important ? 1 : 0.75}
+              style={{ paintOrder: "stroke", stroke: "#0B0E14", strokeWidth: 4, strokeLinejoin: "round" }} data-label-for={l.id}>
+              {l.text}
+            </text>
+          ))}
+        </g>
       </svg>
-      {hover && byId.get(hover) && (
-        <div className="pointer-events-none absolute left-3 top-3 max-w-[260px] rounded-lg border border-line bg-obsidian/95 px-3 py-2 text-xs">
-          <div className="mono uppercase text-ink-faint">{byId.get(hover)!.n.type}{byId.get(hover)!.n.status ? ` · ${byId.get(hover)!.n.status}` : ""}</div>
-          <div className="text-ink">{byId.get(hover)!.n.label}</div>
-          {byId.get(hover)!.n.sublabel && <div className="text-ink-dim">{byId.get(hover)!.n.sublabel}</div>}
-          {clickable(byId.get(hover)!.n) && <div className="mt-1 text-cyan">Click to open</div>}
+      {hovered && (
+        <div className="scale-in pointer-events-none absolute left-3 top-3 max-w-[300px] rounded-lg border border-line bg-obsidian/95 px-3 py-2 text-xs">
+          <div className="mono uppercase text-ink-faint">{hovered.n.type === "source" ? "document" : hovered.n.type}{hovered.n.status ? ` · ${hovered.n.status}` : ""}</div>
+          <div className="break-words text-ink">{fullLabel(hovered.n)}</div>
+          {hovered.n.sublabel && hovered.n.type !== "product" && <div className="text-ink-dim">{hovered.n.sublabel}</div>}
+          {clickable(hovered.n) && <div className="mt-1 text-ink-dim">Click to open</div>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Legend: node types by shape, status by colour. */
+export function G3Legend({ className = "" }: { className?: string }) {
+  const item = (swatch: React.ReactNode, label: string) => (
+    <span key={label} className="mono flex items-center gap-1.5 text-[10.5px] text-ink-dim">{swatch}{label}</span>
+  );
+  const ring = (c: string, size = 10) => <span className="inline-block rounded-full border-2" style={{ width: size, height: size, borderColor: c }} />;
+  return (
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2 ${className}`}>
+      {item(ring("#E6EDF5", 12), "product")}
+      {item(ring("#64748B", 8), "field")}
+      {item(ring("#94A3B8", 10), "document")}
+      <span className="h-3 w-px bg-line" aria-hidden />
+      {item(<span className="inline-block h-0.5 w-4 bg-evidence" />, "evidence link")}
+      {item(<span className="inline-block w-4 border-t-2 border-dashed border-danger" />, "conflict")}
+      {item(ring(G3_COLORS.missing), "missing")}
+      {item(ring(G3_COLORS.reviewed), "reviewed")}
     </div>
   );
 }

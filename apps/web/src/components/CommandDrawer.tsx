@@ -106,8 +106,8 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onMouseDown={onClose}>
-      <aside role="dialog" aria-modal="true" aria-label="Command drawer" className="flex h-full w-full max-w-md flex-col border-l border-line bg-graphite shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="overlay-in fixed inset-0 z-50 flex justify-end bg-black/40" onMouseDown={onClose}>
+      <aside role="dialog" aria-modal="true" aria-label="Command drawer" className="drawer-in flex h-full w-full max-w-md flex-col border-l border-line bg-graphite shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="panel-head">
           <div>
             <div className="font-display text-base font-semibold">Command</div>
@@ -119,7 +119,7 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
           <div className="flex items-center gap-2">
             <span className="eyebrow">Engine now</span>
             {capsQ.isLoading || wsQ.isLoading ? <span className="text-ink-faint">checking…</span> : aiLive && allowed ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-violet/50 bg-violet/15 px-2 py-0.5 font-medium text-violet-soft"><Bot className="h-3.5 w-3.5" /> External model ({capsQ.data?.ai?.model ?? "configured"}), rules as fallback</span>
+              <span className="inline-flex items-center gap-1 rounded-full border border-line bg-steel px-2 py-0.5 font-medium text-ink-dim"><Bot className="h-3.5 w-3.5" /> External model ({capsQ.data?.ai?.model ?? "configured"}), rules as fallback</span>
             ) : (
               <span className="inline-flex items-center gap-1 rounded-full border border-amber/50 bg-amber/10 px-2 py-0.5 font-medium text-amber"><Cpu className="h-3.5 w-3.5" /> Rule-based (no AI)</span>
             )}
@@ -164,15 +164,15 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
         )}
         <div className="flex flex-wrap gap-2 px-4">
           {SUGGESTIONS.map((s) => (
-            <button key={s} disabled={busy} className="rounded-full border border-line px-3 py-1 text-xs text-ink-dim hover:border-cyan hover:text-ink disabled:opacity-50" onClick={() => send(s)}>{s}</button>
+            <button key={s} disabled={busy} className="rounded-full border border-line px-3 py-1 text-xs text-ink-dim hover:border-ink-dim hover:text-ink disabled:opacity-50" onClick={() => send(s)}>{s}</button>
           ))}
         </div>
         <div className="mt-4 flex-1 space-y-3 overflow-y-auto px-4 pb-4" aria-live="polite">
           {pending && (
-            <div className="rounded-lg border border-cyan/40 bg-cyan/5 p-3" data-testid="command-pending">
+            <div className="rounded-lg border border-ink-faint bg-ink/5 p-3" data-testid="command-pending">
               <div className="text-xs text-ink-faint">› {pending.q}</div>
               <div className="mt-1 flex items-center gap-2 text-sm text-ink-dim">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-cyan" aria-hidden />
+                <span className="h-2 w-2 animate-pulse rounded-full bg-ink" aria-hidden />
                 Working… {elapsed}s
               </div>
               {elapsed >= 3 && (
@@ -186,7 +186,7 @@ export function CommandDrawer({ open, onOpen, onClose }: { open: boolean; onOpen
               {e.err && <div className="mt-1 text-sm text-danger">{e.err}</div>}
               {e.r && (
                 <>
-                  <div className={`mt-2 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium ${e.r.mode === "llm" ? "border-violet/50 bg-violet/15 text-violet-soft" : "border-amber/50 bg-amber/10 text-amber"}`} data-testid="command-mode">
+                  <div className={`mt-2 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium ${e.r.mode === "llm" ? "border-line bg-steel text-ink-dim" : "border-amber/50 bg-amber/10 text-amber"}`} data-testid="command-mode">
                     {e.r.mode === "llm" ? <Bot className="h-3.5 w-3.5" /> : <Cpu className="h-3.5 w-3.5" />}
                     Answered by: {e.r.mode === "llm"
                       ? `${e.r.provider === "fallback" ? "fallback model" : "primary model"} · reported ${e.r.model ?? "unknown"} · ${e.r.tool ?? "text reply"}`

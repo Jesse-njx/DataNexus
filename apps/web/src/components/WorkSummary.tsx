@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api";
+import type { ReactNode } from "react";
 import { ErrorBox, Spinner } from "./ui";
+import { CountUp, InfoPopover } from "./motion";
 
 export interface WorkSummaryData {
   pipeline_id: string;
@@ -25,13 +27,14 @@ export function WorkSummary({ pipelineId, compact = false }: { pipelineId: strin
   if (q.error || !q.data) return <ErrorBox error={q.error ?? "Summary unavailable"} onRetry={() => q.refetch()} />;
   const s = q.data;
   const h = s.how_computed;
-  const tiles: { label: string; value: string; tone: string; how: string; testId: string }[] = [
-    { label: "Documents parsed", value: `${s.documents_parsed}/${s.documents_total}`, tone: "text-ink", how: h.documents_parsed, testId: "ws-docs" },
-    { label: "Fields extracted with evidence", value: String(s.current.fields_with_evidence), tone: "text-cyan", how: h.fields_with_evidence, testId: "ws-evidence" },
-    { label: "In conflict", value: String(s.current.fields_in_conflict), tone: s.current.fields_in_conflict ? "text-danger" : "text-mint", how: h.fields_in_conflict, testId: "ws-conflict" },
-    { label: "Missing (required)", value: String(s.current.fields_missing_required), tone: s.current.fields_missing_required ? "text-amber" : "text-mint", how: h.fields_missing_required, testId: "ws-missing" },
-    { label: "Reviewed by a person", value: String(s.current.fields_reviewed), tone: "text-mint", how: h.fields_reviewed, testId: "ws-reviewed" },
-    { label: "Pipeline time", value: s.elapsed_seconds == null ? "running" : `${s.elapsed_seconds.toFixed(1)} s`, tone: "text-ink", how: h.elapsed_seconds, testId: "ws-elapsed" },
+  const n = (v: number, i: number) => <CountUp value={v} delay={i * 90} duration={700} />;
+  const tiles: { label: string; value: ReactNode; tone: string; how: string; testId: string }[] = [
+    { label: "Documents parsed", value: <>{n(s.documents_parsed, 0)}/{s.documents_total}</>, tone: "text-ink", how: h.documents_parsed, testId: "ws-docs" },
+    { label: "Fields extracted with evidence", value: n(s.current.fields_with_evidence, 1), tone: "text-ink", how: h.fields_with_evidence, testId: "ws-evidence" },
+    { label: "In conflict", value: n(s.current.fields_in_conflict, 2), tone: s.current.fields_in_conflict ? "text-danger" : "text-mint", how: h.fields_in_conflict, testId: "ws-conflict" },
+    { label: "Missing (required)", value: n(s.current.fields_missing_required, 3), tone: s.current.fields_missing_required ? "text-amber" : "text-mint", how: h.fields_missing_required, testId: "ws-missing" },
+    { label: "Reviewed by a person", value: n(s.current.fields_reviewed, 4), tone: s.current.fields_reviewed ? "text-mint" : "text-ink", how: h.fields_reviewed, testId: "ws-reviewed" },
+    { label: "Pipeline time", value: s.elapsed_seconds == null ? "running" : <><CountUp value={s.elapsed_seconds} decimals={1} delay={450} duration={700} /> s</>, tone: "text-ink", how: h.elapsed_seconds, testId: "ws-elapsed" },
   ];
   return (
     <div data-testid="work-summary">
@@ -40,14 +43,21 @@ export function WorkSummary({ pipelineId, compact = false }: { pipelineId: strin
           <li key={t.label} title={t.how} className="min-w-0 rounded-lg border border-line bg-obsidian/50 px-3 py-2" data-testid={t.testId}>
             <div className="eyebrow truncate !text-[10px]">{t.label}</div>
             <div className={`mt-1 font-display text-2xl font-bold tabular-nums leading-none ${t.tone}`}>{t.value}</div>
-            {!compact && <div className="mt-1 text-[10.5px] leading-snug text-ink-faint">{t.how}</div>}
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-[11px] text-ink-faint">
-        Counted from the database now{s.at_pipeline_end.fields_in_conflict != null && s.at_pipeline_end.fields_in_conflict !== s.current.fields_in_conflict ? ` (the run itself found ${s.at_pipeline_end.fields_in_conflict} conflicts)` : ""}.
-        {" "}{s.candidates_created} candidate rows and {s.ocr_lines} OCR lines stored{s.documents_irrelevant ? `; ${s.documents_irrelevant} document marked irrelevant` : ""}. We do not convert these into hours or money saved.
-      </p>
+      <div className="mt-2 flex items-center gap-1.5 text-[11px] text-ink-faint">
+        Counted from the database now
+        <InfoPopover label="How the work summary is computed" align="left">
+          <span className="block space-y-1">
+            {tiles.map((t) => <span key={t.label} className="block"><b className="text-ink">{t.label}:</b> {t.how}</span>)}
+            <span className="block">
+              {s.at_pipeline_end.fields_in_conflict != null && s.at_pipeline_end.fields_in_conflict !== s.current.fields_in_conflict ? `The run itself found ${s.at_pipeline_end.fields_in_conflict} conflicts. ` : ""}
+              {s.candidates_created} candidate rows and {s.ocr_lines} OCR lines stored{s.documents_irrelevant ? `; ${s.documents_irrelevant} document marked irrelevant` : ""}. We do not convert these into hours or money saved.
+            </span>
+          </span>
+        </InfoPopover>
+      </div>
     </div>
   );
 }

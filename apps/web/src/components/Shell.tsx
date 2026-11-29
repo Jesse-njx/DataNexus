@@ -15,8 +15,8 @@ export function BrandMark({ className = "h-7 w-7" }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" className={className} aria-hidden>
       <rect width="32" height="32" rx="7" fill="#141B24" stroke="#263241" />
-      <path d="M8 22V10l8 6 8-6v12" fill="none" stroke="#22D3EE" strokeWidth="2.4" strokeLinejoin="round" />
-      <circle cx="16" cy="16" r="2.6" fill="#8B5CF6" />
+      <path d="M8 22V10l8 6 8-6v12" fill="none" stroke="#E6EDF5" strokeWidth="2.4" strokeLinejoin="round" />
+      <circle cx="16" cy="16" r="2.6" fill="#94A3B8" />
     </svg>
   );
 }
@@ -87,7 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button className="btn-ghost !px-2.5" onClick={() => setMenu((m) => !m)} aria-haspopup="menu" aria-expanded={menu}>
                   <UserRound className="h-4 w-4" />
                   <span className="hidden sm:inline">{me.user.display_name}</span>
-                  <span className="rounded bg-violet/20 px-1.5 font-mono text-[10px] uppercase text-violet-soft">{me.role}</span>
+                  <span className="rounded bg-steel px-1.5 font-mono text-[10px] uppercase text-ink-dim">{me.role}</span>
                 </button>
                 {menu && (
                   <div role="menu" className="panel absolute right-0 mt-2 w-72 !bg-graphite p-2 shadow-2xl">
@@ -124,7 +124,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
         )}
       </header>
-      <main className="flex-1">{children}</main>
+      <main className="min-h-[calc(100vh-3.5rem)] flex-1">{children}</main>
       <footer className="border-t border-line px-4 py-3 text-center text-[11px] text-ink-faint">
         DataNexus produces evidence-backed data for human review. It is not a customs ruling or a legal compliance guarantee. Demo data is synthetic.
       </footer>

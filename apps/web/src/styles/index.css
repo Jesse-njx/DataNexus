@@ -24,8 +24,8 @@ body,
 body {
   @apply bg-obsidian text-ink font-sans antialiased;
   background-image:
-    radial-gradient(1200px 600px at 85% -10%, rgba(139, 92, 246, 0.08), transparent 60%),
-    radial-gradient(900px 500px at -10% 110%, rgba(34, 211, 238, 0.05), transparent 60%);
+    radial-gradient(1200px 600px at 85% -10%, rgba(148, 163, 184, 0.07), transparent 60%),
+    radial-gradient(900px 500px at -10% 110%, rgba(148, 163, 184, 0.04), transparent 60%);
   background-attachment: fixed;
 }
 
@@ -38,7 +38,7 @@ body {
 }
 
 :focus-visible {
-  outline: 2px solid #22d3ee;
+  outline: 2px solid #e6edf5;
   outline-offset: 2px;
   border-radius: 6px;
 }
@@ -60,10 +60,10 @@ body {
     @apply inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40;
   }
   .btn-primary {
-    @apply btn bg-cyan text-obsidian hover:bg-cyan/90;
+    @apply btn bg-ink text-obsidian hover:bg-white;
   }
   .btn-violet {
-    @apply btn bg-violet text-white hover:bg-violet/90;
+    @apply btn border border-ink-faint bg-steel text-ink hover:border-ink-dim hover:bg-line;
   }
   .btn-ghost {
     @apply btn border border-line bg-steel/60 text-ink hover:border-ink-faint;
@@ -72,7 +72,7 @@ body {
     @apply btn border border-danger/50 bg-danger/10 text-danger hover:bg-danger/20;
   }
   .input {
-    @apply w-full rounded-lg border border-line bg-obsidian/70 px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-cyan focus:outline-none;
+    @apply w-full rounded-lg border border-line bg-obsidian/70 px-3 py-2 text-sm text-ink placeholder:text-ink-faint focus:border-ink-dim focus:outline-none;
   }
   .mono {
     @apply font-mono text-[12px];
@@ -117,6 +117,7 @@ body {
   *::before,
   *::after {
     animation-duration: 0.001ms !important;
+    animation-delay: 0ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
   }
@@ -126,10 +127,10 @@ body {
 @keyframes dn-coach-ring {
   0%,
   100% {
-    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.95), 0 0 0 6px rgba(34, 211, 238, 0.18);
+    box-shadow: 0 0 0 2px rgba(230, 237, 245, 0.95), 0 0 0 6px rgba(230, 237, 245, 0.16);
   }
   50% {
-    box-shadow: 0 0 0 2px rgba(34, 211, 238, 0.95), 0 0 0 10px rgba(34, 211, 238, 0.05);
+    box-shadow: 0 0 0 2px rgba(230, 237, 245, 0.95), 0 0 0 10px rgba(230, 237, 245, 0.04);
   }
 }
 [data-coach-target] {
@@ -165,3 +166,84 @@ body {
     page-break-inside: avoid;
   }
 }
+
+/* ───────────────────────── motion system ─────────────────────────
+   One easing curve, four durations. Only transform and opacity animate. Reduced motion collapses everything to the
+   final state (see the prefers-reduced-motion block above, and useReducedMotion() in lib/motion.ts). */
+:root {
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-1: 160ms;
+  --dur-2: 260ms;
+  --dur-3: 520ms;
+  --dur-4: 900ms;
+}
+
+@keyframes dn-rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dn-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dn-scale-in {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dn-slide-in-right {
+  from { opacity: 0.4; transform: translateX(24px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dn-slide-in-left {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dn-grow-x {
+  from { transform: scaleX(0); }
+}
+@keyframes dn-node-in {
+  from { opacity: 0; transform: scale(0.4); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes dn-ring-flash {
+  0% { box-shadow: 0 0 0 0 rgba(230, 237, 245, 0); }
+  25% { box-shadow: 0 0 0 2px rgba(230, 237, 245, 0.9); }
+  100% { box-shadow: 0 0 0 6px rgba(230, 237, 245, 0); }
+}
+@keyframes dn-stage-pulse {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
+}
+
+/* page-level entrance: 200ms fade + 8px rise */
+.view-enter { animation: dn-rise 200ms var(--ease) both; }
+/* staggered entrance: set --i on the element (0, 1, 2 …); 90ms apart */
+.rise-in { animation: dn-rise var(--dur-3) var(--ease) both; animation-delay: calc(var(--i, 0) * 90ms + var(--d, 0ms)); }
+.fade-in { animation: dn-fade var(--dur-3) var(--ease) both; animation-delay: var(--d, 0ms); }
+.scale-in { animation: dn-scale-in var(--dur-2) var(--ease) both; }
+.drawer-in { animation: dn-slide-in-right var(--dur-2) var(--ease) both; }
+.overlay-in { animation: dn-fade var(--dur-1) linear both; }
+.row-in { animation: dn-slide-in-left var(--dur-2) var(--ease) both; }
+.ring-flash { animation: dn-ring-flash var(--dur-4) var(--ease) 1; border-radius: 9999px; }
+.stage-pulse { animation: dn-stage-pulse 1.2s ease-in-out infinite; }
+
+/* bars: width is a transform (scaleX) so it stays on the compositor. The fill grows from 0 on mount, and the
+   transition handles later changes (e.g. readiness after a review). */
+.bar-fill {
+  transform-origin: left center;
+  transition: transform var(--dur-4) var(--ease);
+  animation: dn-grow-x var(--dur-4) var(--ease) backwards; /* from-only keyframe: ends on the element's own scaleX */
+  animation-delay: var(--d, 0ms);
+}
+
+/* 3D graph: nodes fade/scale in by type (transform-box makes scale centre on the node) */
+.g3-node-in {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dn-node-in var(--dur-3) var(--ease) both;
+  animation-delay: var(--d, 0ms);
+}
+.g3-conflict-edge { animation: dn-pulse 2.4s ease-in-out infinite; }
+
+/* info popover */
+.info-pop { animation: dn-scale-in var(--dur-1) var(--ease) both; transform-origin: top right; }

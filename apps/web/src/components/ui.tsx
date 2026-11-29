@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { AlertTriangle, Loader2, X } from "lucide-react";
 import type { FieldStatus } from "../lib/types";
+import { Bar } from "./motion";
 
 export function Spinner({ label = "Loading" }: { label?: string }) {
   return (
@@ -38,14 +39,14 @@ const STATUS_STYLE: Record<string, { cls: string; label: string }> = {
   missing: { cls: "border-amber/50 bg-amber/10 text-amber", label: "Missing" },
   conflict: { cls: "border-danger/60 bg-danger/10 text-danger", label: "Conflict" },
   reviewed: { cls: "border-mint/50 bg-mint/10 text-mint", label: "Reviewed" },
-  corroborated: { cls: "border-cyan/40 bg-cyan/10 text-cyan", label: "Corroborated" },
+  corroborated: { cls: "border-evidence/50 bg-evidence/10 text-blue-300", label: "Corroborated" },
   single_source: { cls: "border-line bg-steel text-ink-dim", label: "Single source" },
   ready: { cls: "border-mint/50 bg-mint/10 text-mint", label: "Ready" },
   needs_review: { cls: "border-amber/50 bg-amber/10 text-amber", label: "Needs review" },
   pass: { cls: "border-mint/50 bg-mint/10 text-mint", label: "Pass" },
   fail: { cls: "border-danger/60 bg-danger/10 text-danger", label: "Fail" },
   not_applicable: { cls: "border-line bg-steel text-ink-faint", label: "N/A" },
-  proposed: { cls: "border-violet/50 bg-violet/10 text-violet-soft", label: "Proposed" },
+  proposed: { cls: "border-line bg-steel text-ink-dim", label: "Proposed" },
 };
 
 export function StatusPill({ status, label }: { status: FieldStatus | string; label?: string }) {
@@ -66,7 +67,7 @@ export function DataModeBadge({ mode }: { mode: "Sample dataset" | "Live source"
 }
 
 export function Stat({ label, value, sub, tone = "ink" }: { label: string; value: ReactNode; sub?: ReactNode; tone?: "ink" | "danger" | "amber" | "mint" | "cyan" }) {
-  const toneCls = { ink: "text-ink", danger: "text-danger", amber: "text-amber", mint: "text-mint", cyan: "text-cyan" }[tone];
+  const toneCls = { ink: "text-ink", danger: "text-danger", amber: "text-amber", mint: "text-mint", cyan: "text-ink" }[tone];
   return (
     <div className="min-w-0">
       <div className="eyebrow">{label}</div>
@@ -106,8 +107,8 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={onClose}>
-      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className="panel w-full max-w-lg !bg-graphite" onMouseDown={(e) => e.stopPropagation()}>
+    <div className="overlay-in fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onMouseDown={onClose}>
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={title} className="panel scale-in w-full max-w-lg !bg-graphite" onMouseDown={(e) => e.stopPropagation()}>
         <div className="panel-head">
           <h2 className="font-display text-base font-semibold">{title}</h2>
           <button className="rounded p-1 text-ink-dim hover:text-ink" onClick={onClose} aria-label="Close dialog">
@@ -120,13 +121,7 @@ export function Modal({ open, title, onClose, children }: { open: boolean; title
   );
 }
 
-export function ReadinessBar({ passed, total }: { passed: number; total: number }) {
-  const pct = total ? Math.round((passed / total) * 100) : 0;
-  return (
-    <div className="w-full">
-      <div className="h-1.5 w-full overflow-hidden rounded-full bg-steel" role="progressbar" aria-valuenow={passed} aria-valuemin={0} aria-valuemax={total} aria-label="Required rules passed">
-        <div className={`h-full rounded-full ${pct === 100 ? "bg-mint" : "bg-cyan"}`} style={{ width: `${pct}%` }} />
-      </div>
-    </div>
-  );
+/** Required rules passed, as a single neutral bar that grows on mount and animates when a review changes it. */
+export function ReadinessBar({ passed, total, delay = 0 }: { passed: number; total: number; delay?: number }) {
+  return <Bar value={passed} max={total} delay={delay} label="Required rules passed" />;
 }
